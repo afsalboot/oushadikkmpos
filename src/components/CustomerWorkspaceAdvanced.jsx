@@ -144,6 +144,7 @@ const isInactive = (customer) =>
 
 function Sheet({ title, eyebrow, onClose, busy = false, className = "", children }) {
   const ref = useRef(null);
+  const pressRef = useRef(false); // backdrop close needs the press to start on the backdrop too
   useEffect(() => {
     const element = ref.current;
     if (!element.open) element.showModal();
@@ -158,8 +159,11 @@ function Sheet({ title, eyebrow, onClose, busy = false, className = "", children
         event.preventDefault();
         if (!busy) onClose();
       }}
+      onPointerDown={(event) => {
+        pressRef.current = event.target === ref.current;
+      }}
       onClick={(event) => {
-        if (event.target === ref.current && !busy) onClose();
+        if (event.target === ref.current && pressRef.current && !busy) onClose();
       }}
     >
       <div className="consult-dialog-head">
@@ -553,6 +557,7 @@ function InvoiceModal({ bill, onClose }) {
 
 function DetailDrawer({ id, onClose, onEdit }) {
   const ref = useRef(null);
+  const pressRef = useRef(false); // backdrop close needs the press to start on the backdrop too
   const [data, setData] = useState(null),
     [loading, setLoading] = useState(true),
     [tab, setTab] = useState("overview"),
@@ -599,7 +604,10 @@ function DetailDrawer({ id, onClose, onEdit }) {
         event.preventDefault();
         onClose();
       }}
-      onClick={(event) => event.target === ref.current && onClose()}
+      onPointerDown={(event) => {
+        pressRef.current = event.target === ref.current;
+      }}
+      onClick={(event) => event.target === ref.current && pressRef.current && onClose()}
     >
       {!id ? null : loading || !customer ? (
         <div className="grid flex-1 place-items-center">

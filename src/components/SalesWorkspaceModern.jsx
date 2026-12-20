@@ -1572,8 +1572,14 @@ export default function SalesWorkspaceModern({ editSaleId = null }) {
               role="button"
               tabIndex={0}
               aria-label={`${mode === "MIX" ? "Add ingredient" : "Add"} ${p.name}`}
-              onClick={() => void chooseSalesProduct(p)}
+              onClick={(event) => {
+                // After a mouse/touch click (detail > 0), drop focus from the card
+                // so the next Enter opens payment instead of adding it again.
+                if (event.detail > 0) event.currentTarget.blur();
+                void chooseSalesProduct(p);
+              }}
               onKeyDown={(event) => {
+                if (event.defaultPrevented || event.repeat) return;
                 if (event.key === "Enter" || event.key === " ") {
                   event.preventDefault();
                   void chooseSalesProduct(p);

@@ -161,8 +161,10 @@ export default function RecentSalesWorkspace() {
   }, [debounced, filters, page]);
   useEffect(() => {
     let active = true;
+    // Abort the previous request so a slow, older response never replaces newer results.
+    const controller = new AbortController();
     queueMicrotask(() => active && setLoading(true));
-    fetch(`/api/sales?${query}`)
+    fetch(`/api/sales?${query}`, { signal: controller.signal })
       .then(async (response) => {
         const json = await response.json();
         if (!response.ok) throw new Error(json.error);
@@ -178,6 +180,7 @@ export default function RecentSalesWorkspace() {
       .finally(() => active && setLoading(false));
     return () => {
       active = false;
+      controller.abort();
     };
   }, [query]);
   function updateFilter(key, value) {
@@ -221,6 +224,8 @@ export default function RecentSalesWorkspace() {
             : "custom",
     extraFilterCount = [filters.paymentMethod, filters.saleMode, activeRange === "custom"].filter(Boolean).length,
     groups = groupByDay(data?.sales),
+    // Day totals cover only the loaded page; say so when there are more pages.
+    pageNote = (data?.pagination?.pages || 1) > 1 ? " on this page" : "",
     cashier = (sale) => sale.actorId?.name || sale.cashierSnapshot?.name || "Cashier";
   return (
     <div>
@@ -442,7 +447,7 @@ export default function RecentSalesWorkspace() {
                   <tr className="recent-day-row">
                     <th colSpan={6} scope="colgroup">
                       {group.label}
-                      <span>{group.sales.length} {group.sales.length === 1 ? "sale" : "sales"}</span>
+                      <span>{group.sales.length} {group.sales.length === 1 ? "sale" : "sales"}{pageNote}</span>
                     </th>
                     <th className="!text-right tabular-nums">{money(group.total)}</th>
                     <th />
@@ -498,7 +503,7 @@ export default function RecentSalesWorkspace() {
               <section key={group.key} aria-label={group.label}>
                 <h2 className="recent-day-heading">
                   <span>{group.label}</span>
-                  <span>{group.sales.length} {group.sales.length === 1 ? "sale" : "sales"}, {money(group.total)}</span>
+                  <span>{group.sales.length} {group.sales.length === 1 ? "sale" : "sales"}{pageNote}, {money(group.total)}</span>
                 </h2>
                 <div className="space-y-2">
                   {group.sales.map((sale) => (

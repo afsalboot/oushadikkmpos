@@ -13,8 +13,9 @@ const splitQualification = value => String(value || "").split(",").map(part => p
 
 function Dialog({ title, children, close, busy = false }) {
   const ref = useRef(null);
+  const pressRef = useRef(false); // backdrop close needs the press to start on the backdrop too
   useEffect(() => { const element = ref.current; element.showModal(); return () => element.close(); }, []);
-  return <dialog ref={ref} aria-label={title} className="consult-dialog" onCancel={event => { event.preventDefault(); if (!busy) close(); }} onClick={event => { if (event.target === ref.current && !busy) close(); }}>
+  return <dialog ref={ref} aria-label={title} className="consult-dialog" onCancel={event => { event.preventDefault(); if (!busy) close(); }} onPointerDown={event => { pressRef.current = event.target === ref.current; }} onClick={event => { if (event.target === ref.current && pressRef.current && !busy) close(); }}>
     <div className="consult-dialog-head"><h2 className="text-lg font-extrabold sm:text-xl">{title}</h2><button type="button" className="checkout-close" disabled={busy} onClick={close} aria-label="Close"><X size={18} /></button></div>
     <div className="consult-dialog-body">{children}</div>
   </dialog>;
@@ -25,7 +26,7 @@ function Switch({ checked, onChange, disabled, label }) {
 }
 
 export default function DoctorSettings() {
-  const [data, setData] = useState(null), [form, setForm] = useState(blank), [editing, setEditing] = useState(null), [saving, setSaving] = useState(false), [error, setError] = useState("");
+  const [data, setData] = useState(null), [form, setForm] = useState(blank), [editing, setEditing] = useState(null), [saving, setSaving] = useState(false), [error, setError] = useState(""), [formError, setFormError] = useState("");
   const [open, setOpen] = useState(false), [query, setQuery] = useState(""), [show, setShow] = useState("all"), [toggling, setToggling] = useState(null);
   async function load() { try { const response = await fetch("/api/doctors", { cache: "no-store" }); const result = await response.json(); if (!response.ok) throw new Error(result.error); setData(result.data); } catch (e) { setError(e.message); } }
   useEffect(() => {
@@ -38,15 +39,15 @@ export default function DoctorSettings() {
     const result = await response.json(); if (!response.ok) throw new Error(result.error); return result;
   }
   async function save(event) {
-    event.preventDefault(); if (saving) return; setSaving(true);
-    try { await send(editing, form); toast.success(editing ? "Changes saved" : `${form.name.trim()} added`); setForm(blank); setEditing(null); setOpen(false); await load(); } catch (e) { toast.error(e.message); } finally { setSaving(false); }
+    event.preventDefault(); if (saving) return; setSaving(true); setFormError("");
+    try { await send(editing, form); toast.success(editing ? "Changes saved" : `${form.name.trim()} added`); setForm(blank); setEditing(null); setOpen(false); await load(); } catch (e) { setFormError(e.message || "Could not save the doctor."); } finally { setSaving(false); }
   }
   async function toggle(row) {
     if (toggling) return; setToggling(row._id);
     try { await send(row._id, { name: row.name, qualification: row.qualification || "", consultationFee: row.consultationFee, active: !row.active }); toast.success(row.active ? `${row.name} hidden from reception` : `${row.name} is now at reception`); await load(); } catch (e) { toast.error(e.message); } finally { setToggling(null); }
   }
-  const openNew = () => { setEditing(null); setForm(blank); setOpen(true); };
-  const startEdit = row => { setEditing(row._id); setForm({ name: row.name, qualification: row.qualification || "", consultationFee: row.consultationFee, active: row.active }); setOpen(true); };
+  const openNew = () => { setFormError(""); setEditing(null); setForm(blank); setOpen(true); };
+  const startEdit = row => { setFormError(""); setEditing(row._id); setForm({ name: row.name, qualification: row.qualification || "", consultationFee: row.consultationFee, active: row.active }); setOpen(true); };
   const close = () => { if (saving) return; setOpen(false); setEditing(null); setForm(blank); };
   const toggleQualification = item => { const parts = splitQualification(form.qualification); const next = parts.some(part => part.toLowerCase() === item.toLowerCase()) ? parts.filter(part => part.toLowerCase() !== item.toLowerCase()) : [...parts, item]; setForm({ ...form, qualification: next.join(", ").slice(0, 120) }); };
 
@@ -120,6 +121,8 @@ export default function DoctorSettings() {
               <b className="tabular-nums">{money(form.consultationFee)}</b>
             </div>
           </div>
+          {/* Shown in the dialog: toasts sit behind a modal dialog and would be missed. */}
+          {formError && <p className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm font-semibold text-red-700" role="alert">{formError}</p>}
           <div className="consult-submit">
             <button type="button" className="btn" onClick={close}>Cancel</button>
             <button className="btn btn-primary flex-1" disabled={saving}>{saving ? "Saving…" : editing ? "Save changes" : "Add doctor"}</button>

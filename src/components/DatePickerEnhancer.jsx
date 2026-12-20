@@ -374,6 +374,9 @@ export default function DatePickerEnhancer() {
     </>
   );
 
+  // Render inside an open modal <dialog> so the calendar is not inert behind it.
+  const portalHost = picker.input.closest("dialog[open]") || document.body;
+
   if (sheet) {
     return createPortal(
       <div className="dp-scrim" onClick={(event) => { if (event.target === event.currentTarget) close(); }}>
@@ -389,7 +392,7 @@ export default function DatePickerEnhancer() {
           {body}
         </div>
       </div>,
-      document.body,
+      portalHost,
     );
   }
 
@@ -403,6 +406,6 @@ export default function DatePickerEnhancer() {
     >
       {body}
     </div>,
-    document.body,
+    portalHost,
   );
 }

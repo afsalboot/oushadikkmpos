@@ -628,6 +628,10 @@ export default function PremiumSelects() {
     </div>
   );
 
+  // A modal <dialog> makes everything outside it inert, so a menu opened from
+  // a field inside one must render inside that dialog to stay clickable.
+  const portalHost = activeSelect.closest("dialog[open]") || document.body;
+
   if (sheet) {
     return createPortal(
       <div className="premium-select-scrim" onClick={(event) => { if (event.target === event.currentTarget) close(); }}>
@@ -655,7 +659,7 @@ export default function PremiumSelects() {
           {list}
         </div>
       </div>,
-      document.body,
+      portalHost,
     );
   }
 
@@ -678,6 +682,6 @@ export default function PremiumSelects() {
       {search}
       {list}
     </div>,
-    document.body,
+    portalHost,
   );
 }

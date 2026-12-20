@@ -43,7 +43,9 @@ export function receiptDocument(html, receipt = {}) {
        (they make Windows halftone the page into faint dots). */
     .thermal-receipt,.thermal-receipt *{color:#000!important;text-shadow:none!important;filter:none!important}
     .thermal-receipt small{display:block;font-size:11px;line-height:1.35}
-    .receipt-logo{display:block;width:${layout.logo}mm;max-width:100%;height:auto;margin:0 auto 1mm}
+    .receipt-logo{display:block;width:${layout.logo}mm;max-width:100%;height:auto;max-height:17mm;object-fit:contain;margin:0 auto 1mm}
+    /* Exception: an uploaded colour logo is thresholded to pure black, not left grey. */
+    .thermal-receipt .receipt-logo-upload{filter:grayscale(1) contrast(20)!important}
     .receipt-center{text-align:center;overflow-wrap:anywhere}
     footer.receipt-center{break-inside:avoid;page-break-inside:avoid}
     .receipt-cut-space{display:flex!important;align-items:flex-end;justify-content:center;height:10mm!important;min-height:10mm!important;flex:none;break-inside:avoid;page-break-inside:avoid}

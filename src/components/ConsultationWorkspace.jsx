@@ -22,8 +22,9 @@ function StatusPill({ status }) {
 }
 function Dialog({ title, children, close, busy = false, wide = false }) {
   const ref = useRef(null);
+  const pressRef = useRef(false); // backdrop close needs the press to start on the backdrop too
   useEffect(() => { const element = ref.current; element.showModal(); return () => element.close(); }, []);
-  return <dialog ref={ref} aria-label={title} className={`consult-dialog ${wide ? "is-wide" : ""}`} onCancel={event => { event.preventDefault(); if (!busy) close(); }} onClick={event => { if (event.target === ref.current && !busy) close(); }}>
+  return <dialog ref={ref} aria-label={title} className={`consult-dialog ${wide ? "is-wide" : ""}`} onCancel={event => { event.preventDefault(); if (!busy) close(); }} onPointerDown={event => { pressRef.current = event.target === ref.current; }} onClick={event => { if (event.target === ref.current && pressRef.current && !busy) close(); }}>
     <div className="consult-dialog-head"><h2 className="text-lg font-extrabold sm:text-xl">{title}</h2><button type="button" className="checkout-close" disabled={busy} onClick={close} aria-label="Close"><X size={18} /></button></div>
     <div className="consult-dialog-body">{children}</div>
   </dialog>;

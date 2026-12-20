@@ -4044,3 +4044,9 @@ td > .recent-badge.is-red, td > .recent-badge.is-amber { margin-top: 0.25rem; }
     .date-prefix > span { left: 0.6rem !important; }
     .date-prefix > input[type="date"]:not([data-native]) { padding-right: 0.5rem !important; background-image: none; }
 }
+/* Printing: the phone tab bar and top bar are fixed, so browsers would stamp
+   them on every printed page. */
+@media print {
+  .app-bottombar, .app-topbar { display: none !important; }
+  .app-main { padding-bottom: 0 !important; }
+}
