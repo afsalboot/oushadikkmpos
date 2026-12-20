@@ -6,17 +6,62 @@ import { Printer } from "lucide-react";
 import { printThermalReceipt } from "@/components/ThermalReceiptPrinter";
 import { consultationTokenNumber } from "@/lib/consultation";
 const money = (value) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" }).format(value || 0);
+const METHOD_LABELS = { CASH: "Cash", UPI: "UPI", BANK: "Bank transfer", CARD: "Card" };
+const zone = { timeZone: "Asia/Kolkata" };
+const day = (value) => new Intl.DateTimeFormat("en-IN", { ...zone, day: "numeric", month: "short", year: "numeric" }).format(value);
+const time = (value) => new Intl.DateTimeFormat("en-IN", { ...zone, hour: "numeric", minute: "2-digit" }).format(value);
+const validDate = (value) => { const parsed = value ? new Date(value) : null; return parsed && !Number.isNaN(parsed.getTime()) ? parsed : null; };
+
+// Compact token ticket for thermal printers: the token number sits beside the
+// doctor and patient so the slip stays short. Pure black only: no greys or fills.
 export function ConsultationTicket({ record, receipt = record.receiptSnapshot || {}, includeFee = false, printedAt }) {
   const store = record.storeSnapshot || {};
   const storeName = (store.name || "Oushadhi").replace(/\bOushadi\b/gi, "Oushadhi");
-  const date = new Intl.DateTimeFormat("en-IN", { dateStyle: "short", timeStyle: "short", timeZone: "Asia/Kolkata" }).format(printedAt);
-  const rows = [["Doctor", `${record.doctorSnapshot.name} ${record.doctorSnapshot.qualification || ""}`], ["Patient", record.patient.name], ...(record.patient.phone ? [["Phone", record.patient.phone]] : []), ...(record.patient.age != null ? [["Age", record.patient.age]] : []), ...(record.patient.gender ? [["Gender", record.patient.gender]] : []), ["Date / Time", date], ...(receipt.showCashier !== false ? [["Reception", record.creatorSnapshot?.name || "Staff"]] : [])];
-  return <div className="thermal-receipt" data-receipt-width={receipt.width || "80mm"}>
-    <header className="receipt-center"><h1>{storeName}</h1>{receipt.showAddress !== false && <p>{store.address}</p>}{receipt.showPhone !== false && <p>{store.phone}</p>}{receipt.showLogo && store.logoUrl && <img className="receipt-logo receipt-logo-upload" src={store.logoUrl} alt={storeName} />}</header>
-    <div className="receipt-rule" /><div className="receipt-center"><h1>TOKEN {consultationTokenNumber(record)}</h1><p>OP CONSULTATION</p>{record.status === "CANCELLED" && <p><b>CANCELLED · Refunded {money(record.refundedAmount)}</b></p>}</div><div className="receipt-rule" />
-    <dl className="receipt-meta">{rows.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
-    {includeFee && <><div className="receipt-rule" /><dl className="receipt-totals"><div className="receipt-grand"><dt>Consultation Fee</dt><dd>{money(record.consultationFee)}</dd></div></dl></>}
-    <div className="receipt-rule" /><footer className="receipt-center"><h1>TOKEN {consultationTokenNumber(record)}</h1>{receipt.footerLine1 && <p>{receipt.footerLine1}</p>}{receipt.footerLine2 && <p>{receipt.footerLine2}</p>}<div className="receipt-cut-space" aria-hidden="true"><span className="receipt-end-mark" /></div></footer>
+  const token = consultationTokenNumber(record);
+  const cancelled = record.status === "CANCELLED";
+  const printed = validDate(printedAt) || new Date();
+  const issued = validDate(record.createdAt) || printed;
+  // A reprint keeps the original issue time and notes when it was printed again.
+  const reprinted = printed.getTime() - issued.getTime() > 5 * 60 * 1000;
+  const patient = record.patient || {};
+  const patientLine = [patient.age != null && `${patient.age} yrs`, patient.gender, patient.phone].filter(Boolean).join(" · ");
+  const contact = [receipt.showAddress !== false && store.address, receipt.showPhone !== false && store.phone].filter(Boolean).join(" · ");
+  const uploadedLogo = receipt.showLogo && store.logoUrl;
+  return <div className="thermal-receipt token-ticket" data-receipt-width={receipt.width || "80mm"}>
+    {/* Blank lead-in above the logo, marked like the cut space at the bottom. */}
+    <div className="token-top-space" aria-hidden="true"><span className="receipt-end-mark" /></div>
+    <header className="receipt-center">
+      {uploadedLogo
+        ? <img className="receipt-logo receipt-logo-upload" src={store.logoUrl} alt={storeName} />
+        : <img className="receipt-logo" src="/brand/oushadhi-receipt-logo.svg" alt="Oushadhi" loading="eager" />}
+      {contact && <p className="token-small">{contact}</p>}
+    </header>
+    <section className="token-main">
+      <div className={`token-box ${cancelled ? "is-cancelled" : ""}`}>
+        <span className="token-label">OP Token</span>
+        <strong className="token-number">{token}</strong>
+      </div>
+      <div className="token-people">
+        <strong>{record.doctorSnapshot?.name}</strong>
+        {record.doctorSnapshot?.qualification && <span>{record.doctorSnapshot.qualification}</span>}
+        <strong className="token-patient">{patient.name}</strong>
+        {patientLine && <span>{patientLine}</span>}
+      </div>
+    </section>
+    {cancelled && <p className="token-cancelled">CANCELLED{record.refundedAmount > 0 && <span className="token-refund"><span className="token-refund-sep"> · </span>Refunded {money(record.refundedAmount)}</span>}</p>}
+    <dl className="token-meta">
+      <div><dt>{record.opNumber}</dt><dd>{day(issued)}, {time(issued)}</dd></div>
+      {(receipt.showCashier !== false || includeFee) && <div>
+        <dt>{receipt.showCashier !== false && (record.creatorSnapshot?.name || "Staff")}</dt>
+        {includeFee && <dd className="token-fee">Fee {money(record.consultationFee)} · {METHOD_LABELS[record.paymentMethod] || record.paymentMethod}</dd>}
+      </div>}
+      {reprinted && <div><dt>Reprinted</dt><dd>{day(printed)}, {time(printed)}</dd></div>}
+    </dl>
+    <footer className="receipt-center token-footer">
+      {receipt.footerLine1 && <p>{receipt.footerLine1}</p>}
+      {receipt.footerLine2 && <p>{receipt.footerLine2}</p>}
+      <div className="receipt-cut-space" aria-hidden="true"><span className="receipt-end-mark" /></div>
+    </footer>
   </div>;
 }
 export default function ConsultationPrintButton({ record, receipt }) {
