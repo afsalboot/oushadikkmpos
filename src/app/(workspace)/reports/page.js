@@ -2,7 +2,9 @@ import ReportCategoryScrollEnhancer from "@/components/ReportCategoryScrollEnhan
 import ReportsWorkspace from "@/components/ReportsWorkspace";
 
 export default async function Page({ searchParams }) {
-  const initialReport = (await searchParams)?.report === "service-fees" ? "service-fees" : "overview";
+  // ReportsWorkspace checks the id against its report list and falls back to the overview.
+  const report = (await searchParams)?.report;
+  const initialReport = typeof report === "string" && /^[a-z-]{2,40}$/.test(report) ? report : "overview";
   return (
     <>
       <ReportCategoryScrollEnhancer />
