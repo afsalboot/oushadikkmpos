@@ -2620,14 +2620,10 @@ export default function SettingsWorkspace() {
   return (
     <>
       <header className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p className="text-xs font-extrabold uppercase tracking-[.16em] text-[var(--green)]">
-            Administration
-          </p>
-          <h1 className="mt-2 text-3xl font-extrabold">Settings</h1>
-          <p className="mt-2 max-w-2xl text-sm text-[var(--muted)]">
-            Configure your store, checkout, inventory, payments, receipts and
-            system behavior.
+        <div className="min-w-0">
+          <h1 className="text-3xl font-extrabold tracking-tight">Settings</h1>
+          <p className="mt-1.5 max-w-2xl text-sm leading-6 text-[var(--muted)]">
+            Set up how your shop, checkout, stock and receipts work.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -2690,7 +2686,7 @@ export default function SettingsWorkspace() {
               );
               return items.length ? (
                 <div className="mb-4" key={group.label}>
-                  <p className="px-3 pb-1 text-[10px] font-extrabold uppercase tracking-widest text-[var(--muted)]">
+                  <p className="px-3 pb-1 text-xs font-semibold text-[var(--muted)]">
                     {group.label}
                   </p>
                   {items.map((item) => (
@@ -2845,7 +2841,7 @@ export default function SettingsWorkspace() {
           </button>
         )}
       </div>
-      <div className="h-20" data-settings-spacer />
+      {dirty && <div className="h-20" data-settings-spacer />}
     </>
   );
 }

@@ -10,7 +10,7 @@ import { receiptLayout } from "@/lib/receipt-layout";
 // Fixed sample content keeps test prints independent of sales and stock.
 const SAMPLE_RECEIPT = `<div class="thermal-receipt">
   <header class="receipt-center">
-    <h1><img class="receipt-logo" src="/oushadhi-receipt-logo-v2.png" alt="Oushadhi"></h1>
+    <h1><img class="receipt-logo" src="/brand/oushadhi-receipt-logo.svg" alt="Oushadhi"></h1>
     <p>Cheeran kurian complex,</p><p>Pattambi road, Kunnamkulam</p><p>04885 223973, 9526532437</p>
     <p><b>TEST PRINT — SAMPLE ONLY</b></p>
   </header>

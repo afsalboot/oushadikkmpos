@@ -1,5 +1,23 @@
 # Oushadhi POS desktop
 
+## Desktop features
+
+- **Right-click menu** (`electron-context-menu`): Cut, Copy, Paste, Select All, spelling suggestions and Copy Image. Inspect Element appears only in development.
+- **Remembers the window**: size, position and maximized state are restored on the next launch. A position on a monitor that is no longer connected falls back to the default size.
+- **Zoom per computer**: View > Zoom In / Zoom Out / Actual Size (`Ctrl +`, `Ctrl -`, `Ctrl 0`, or `Ctrl` + mouse wheel). The level is remembered on this computer.
+- **View > Reload Page** (`F5`) reloads the current page; **POS > Home / Reconnect** (`Ctrl+R`) returns to the start page.
+- **POS > Start with Windows** opens Oushadhi POS when this Windows user signs in (installed builds only).
+- **POS > Keep Screen Awake** stops the display from sleeping while the app is open, for counter screens.
+- **Not responding**: if the POS page freezes, a prompt offers to wait or reload it. A crashed page reloads automatically.
+- **Support log** (`electron-log`): Help > Open Log Folder (`%APPDATA%\Oushadhi POS\logs\main.log`, 2 MB rotating). It records start-up, connection error codes, print and backup failures and page crashes, never receipt contents, customer details or credentials. Send this file when reporting a problem.
+- **Help > About** shows the desktop, Electron and Chromium versions.
+
+These preferences are stored in `desktop-settings.json` in the app's user-data folder, separately for each computer.
+
+### Automatic updates (off until configured)
+
+`electron-updater` is included but stays dormant: an installer built without a `publish` setting has no update feed, and Help > Check for Updates explains how to update manually. To turn updates on, add a `publish` entry to `build` in `desktop/package.json` (for example a GitHub Releases repository or a generic HTTPS folder) and upload each new installer together with its `latest.yml` there. Installed copies then check 30 seconds after start and every 6 hours, download in the background and ask to restart (or install when the app closes). Windows code signing is strongly recommended before enabling updates.
+
 ## Local desktop backups
 
 Use **POS > Select Backup Folder**, then **POS > Automatic Backup** to choose Daily, Weekly, or Off. Automatic backup is off initially. **POS > Back Up Now** creates and downloads an encrypted `.obak` archive; **POS > Backup Status** shows the last saved file and any failure. Each computer remembers its own folder and schedule. No server credentials or encryption keys are copied into the desktop app.
@@ -36,6 +54,6 @@ When the desktop cannot connect but Chrome can open the site on the same compute
 
 Release acceptance: install on a Windows test machine; verify login/logout and session persistence, Retail/Wholesale checkout, barcode camera, downloads, receipt printing, reconnect after loss of internet, and uninstall. These require manual validation and a physical printer where applicable.
 
-The installer is unsigned unless Windows code-signing credentials are configured for electron-builder in the release environment. Unsigned builds can trigger Windows SmartScreen. There is no automatic updater; rebuild and distribute the installer when Electron or the desktop shell changes. Keep Electron patched.
+The installer is unsigned unless Windows code-signing credentials are configured for electron-builder in the release environment. Unsigned builds can trigger Windows SmartScreen. Automatic updates are off unless a `publish` feed is configured (see Desktop features); otherwise rebuild and distribute the installer when Electron or the desktop shell changes. Keep Electron patched.
 
 

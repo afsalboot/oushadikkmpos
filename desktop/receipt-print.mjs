@@ -31,7 +31,9 @@ export async function printReceipt(html, origin, savedPrinterName = "") {
       await Promise.all(Array.from(document.images, image => image.decode().catch(() => {})));
     })()`);
     await new Promise((resolve, reject) => {
-      contents.print({ silent: true, deviceName: printer.name, printBackground: true,
+      // color:false sends a monochrome job: colour mode makes many thermal
+      // drivers halftone black text into faint dots.
+      contents.print({ silent: true, deviceName: printer.name, printBackground: true, color: false,
         usePrinterDefaultPageSize: true, margins: { marginType: "none" }, copies: 1 },
       (success, reason) => success ? resolve() : reject(new Error(reason || "The printer did not accept the receipt.")));
     });

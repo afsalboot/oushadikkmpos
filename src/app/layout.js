@@ -1,8 +1,11 @@
 import "./globals.css";
 import localFont from "next/font/local";
+import { Hanken_Grotesk } from "next/font/google";
 import { Toaster } from "sonner";
 import NumberInputDefaults from "@/components/NumberInputDefaults";
 import ModalTooltipEnhancer from "@/components/ModalTooltipEnhancer";
+import PremiumSelects from "@/components/PremiumSelects";
+import DatePickerEnhancer from "@/components/DatePickerEnhancer";
 import { ConfirmProvider } from "@/components/ConfirmDialog";
 import PurchaseBarcodeHost from "@/components/barcode/PurchaseBarcodeHost";
 
@@ -13,6 +16,15 @@ const oushadhiDisplay = localFont({
   display: "swap",
 });
 
+const uiFont = Hanken_Grotesk({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700", "800"],
+  variable: "--font-ui",
+  display: "swap",
+});
+
+export const viewport = { themeColor: "#0d2a1d" };
+
 export const metadata = {
   title: "Oushadhi POS",
   description: "Point of sale and inventory management for Ayurvedic retail",
@@ -20,12 +32,14 @@ export const metadata = {
 export default function RootLayout({ children }) {
   return (
     <html lang="en">
-      <body className={oushadhiDisplay.variable}>
+      <body className={`${oushadhiDisplay.variable} ${uiFont.variable}`}>
         <NumberInputDefaults />
         <ModalTooltipEnhancer />
+        <PremiumSelects />
+        <DatePickerEnhancer />
         <PurchaseBarcodeHost />
         <ConfirmProvider>{children}</ConfirmProvider>
-        <Toaster richColors position="top-right" />
+        <Toaster richColors closeButton position="top-center" toastOptions={{ className: "oushadi-toast" }} />
       </body>
     </html>
   );

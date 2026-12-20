@@ -23,7 +23,9 @@ import {
   Eye,
   Landmark,
   RefreshCw,
+  RotateCcw,
   Search,
+  SlidersHorizontal,
   TrendingDown,
   TrendingUp,
   WalletCards,
@@ -91,22 +93,18 @@ function Badge({ type }) {
 }
 
 function KpiCard({ label, value, note, icon: Icon, tone = "green", loading }) {
-  const colors = {
-    green: "bg-[var(--green-soft)] text-[var(--green)]",
-    red: "bg-rose-50 text-rose-700",
-    blue: "bg-sky-50 text-sky-700",
-    amber: "bg-amber-50 text-amber-700",
-  };
   return (
-    <article className="card p-5">
-      <div className="flex items-start justify-between">
-        <div>
-          <p className="text-sm font-bold text-[var(--muted)]">{label}</p>
+    <article className="card p-4">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-[13px] font-semibold text-[var(--muted)]">
+            {label}
+          </p>
           {loading ? (
             <div className="mt-3 h-8 w-32 loading-shimmer rounded-lg bg-slate-100" />
           ) : (
             <p
-              className={`mt-2 text-2xl font-extrabold ${Number(value) < 0 ? "text-[var(--red)]" : ""}`}
+              className={`mt-2 text-2xl font-extrabold tabular-nums ${Number(value) < 0 ? "text-[var(--red)]" : ""}`}
             >
               {money(value)}
             </p>
@@ -114,7 +112,7 @@ function KpiCard({ label, value, note, icon: Icon, tone = "green", loading }) {
           <p className="mt-1 text-xs text-[var(--muted)]">{note}</p>
         </div>
         <span
-          className={`grid size-10 place-items-center rounded-xl ${colors[tone]}`}
+          className={`consult-kpi-icon ${tone === "green" ? "" : `is-${tone}`}`}
         >
           <Icon size={19} />
         </span>
@@ -125,32 +123,33 @@ function KpiCard({ label, value, note, icon: Icon, tone = "green", loading }) {
 
 function PaymentCard({ entry }) {
   return (
-    <article className="rounded-xl border border-[var(--line)] bg-white p-4">
-      <div className="flex items-center justify-between">
-        <strong>{entry.method === "BANK" ? "Bank" : entry.method}</strong>
-        <WalletCards size={17} className="text-[var(--green)]" />
-      </div>
-      <div className="mt-4 grid grid-cols-2 gap-3 text-xs">
-        <div>
-          <span className="text-[var(--muted)]">Money in</span>
-          <p className="mt-1 font-extrabold text-[var(--green)]">
-            {money(entry.moneyIn)}
-          </p>
-        </div>
-        <div>
-          <span className="text-[var(--muted)]">Money out</span>
-          <p className="mt-1 font-extrabold text-[var(--red)]">
-            {money(entry.moneyOut)}
-          </p>
-        </div>
-      </div>
-      <div className="mt-3 border-t border-[var(--line)] pt-3 text-sm">
-        <span className="text-[var(--muted)]">Net</span>
+    <article className="account-method">
+      <div className="flex items-center justify-between gap-2">
+        <span className="flex min-w-0 items-center gap-2">
+          <WalletCards size={16} className="shrink-0 text-[var(--green)]" />
+          <strong className="truncate">
+            {entry.method === "BANK" ? "Bank" : entry.method}
+          </strong>
+        </span>
         <strong
-          className={`float-right ${entry.net < 0 ? "text-[var(--red)]" : ""}`}
+          className={`tabular-nums ${entry.net < 0 ? "text-[var(--red)]" : ""}`}
         >
           {money(entry.net)}
         </strong>
+      </div>
+      <div className="mt-3 flex justify-between gap-3 text-xs">
+        <span className="text-[var(--muted)]">
+          In{" "}
+          <b className="font-bold tabular-nums text-[var(--green)]">
+            {money(entry.moneyIn)}
+          </b>
+        </span>
+        <span className="text-[var(--muted)]">
+          Out{" "}
+          <b className="font-bold tabular-nums text-[var(--red)]">
+            {money(entry.moneyOut)}
+          </b>
+        </span>
       </div>
     </article>
   );
@@ -165,7 +164,7 @@ function TransactionDrawer({ movement, onClose, onSource }) {
       <aside className="ml-auto flex h-full w-full max-w-xl flex-col bg-white shadow-2xl">
         <header className="flex items-start justify-between border-b border-[var(--line)] p-5">
           <div>
-            <p className="text-xs font-extrabold uppercase tracking-[.16em] text-[var(--green)]">
+            <p className="text-[13px] font-semibold text-[var(--green)]">
               Transaction details
             </p>
             <div className="mt-2 flex items-center gap-2">
@@ -181,7 +180,7 @@ function TransactionDrawer({ movement, onClose, onSource }) {
           <section
             className={`rounded-2xl p-5 ${movement.direction === "IN" ? "bg-emerald-50" : "bg-rose-50"}`}
           >
-            <p className="text-xs font-extrabold uppercase tracking-wider text-[var(--muted)]">
+            <p className="text-[13px] font-semibold text-[var(--muted)]">
               {movement.direction === "IN" ? "Money in" : "Money out"}
             </p>
             <p
@@ -336,7 +335,8 @@ export default function AccountsWorkspace() {
     [preset, setPreset] = useState("all"),
     [detail, setDetail] = useState(null),
     [exporting, setExporting] = useState(false),
-    [reloadKey, setReloadKey] = useState(0);
+    [reloadKey, setReloadKey] = useState(0),
+    [showFilters, setShowFilters] = useState(false);
   useEffect(() => {
     const timer = setTimeout(() => {
       setDebouncedSearch(search);
@@ -466,30 +466,71 @@ export default function AccountsWorkspace() {
   }
   const summary = data?.summary || {},
     pagination = data?.pagination || { page: 1, pages: 1, total: 0, limit: 25 },
-    hasFilters = Boolean(search || Object.values(filters).some(hasFilterValue));
+    hasFilters = Boolean(
+      search ||
+        Object.entries(filters).some(
+          ([key, value]) =>
+            !["sort", "order"].includes(key) && hasFilterValue(value),
+        ),
+    ),
+    filterCount =
+      filters.transactionType.length +
+      filters.paymentMethod.length +
+      filters.source.length +
+      (preset === "custom" && (filters.dateFrom || filters.dateTo) ? 1 : 0);
   return (
     <>
-      <header className="mb-7 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p className="mb-2 text-xs font-extrabold uppercase tracking-[.16em] text-[var(--green)]">
-            Financial ledger
-          </p>
+      <header className="mb-5 flex flex-wrap items-end justify-between gap-3">
+        <div className="min-w-0">
           <h1 className="text-3xl font-extrabold tracking-tight">Accounts</h1>
-          <p className="mt-2 max-w-2xl text-sm leading-6 text-[var(--muted)]">
-            Track money received, money paid, cash flow and payment-method
-            balances.
+          <p className="mt-1.5 max-w-2xl text-sm leading-6 text-[var(--muted)]">
+            Money in, money out and the balance in each payment method.
           </p>
         </div>
-        <button className="btn" onClick={exportCsv} disabled={exporting}>
-          {exporting ? (
-            <LoadingShimmer className="loading-shimmer-icon" size={17} />
-          ) : (
-            <ArrowDownToLine size={17} />
-          )}{" "}
-          {exporting ? "Preparing export…" : "Export"}
-        </button>
+        <div className="flex w-full gap-2 sm:w-auto">
+          <button
+            className="btn max-sm:!flex-[1_1_100%]"
+            onClick={exportCsv}
+            disabled={exporting}
+          >
+            {exporting ? (
+              <LoadingShimmer className="loading-shimmer-icon" size={17} />
+            ) : (
+              <ArrowDownToLine size={17} />
+            )}{" "}
+            {exporting ? "Preparing export…" : "Export"}
+          </button>
+        </div>
       </header>
-      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+      <div
+        className="chip-row mb-4 flex gap-2"
+        role="group"
+        aria-label="Period"
+      >
+        {[
+          ["all", "All time"],
+          ["today", "Today"],
+          ["yesterday", "Yesterday"],
+          ["7d", "Last 7 days"],
+          ["month", "This month"],
+        ].map(([value, label]) => (
+          <button
+            type="button"
+            className="sales-filter-chip"
+            aria-pressed={preset === value}
+            onClick={() => applyPreset(value)}
+            key={value}
+          >
+            {label}
+          </button>
+        ))}
+        {preset === "custom" && (
+          <button type="button" className="sales-filter-chip" aria-pressed="true">
+            Custom dates
+          </button>
+        )}
+      </div>
+      <section className="stat-grid grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
         <KpiCard
           loading={loading}
           label="Money In"
@@ -530,30 +571,17 @@ export default function AccountsWorkspace() {
         />
       </section>
       <section className="card mt-5 p-5">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <p className="text-xs font-extrabold uppercase tracking-wider text-[var(--muted)]">
-              Cash flow overview
-            </p>
-            <h2 className="mt-1 text-lg font-extrabold">
-              Money In and Money Out
-            </h2>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {[
-              ["today", "Today"],
-              ["7d", "7 Days"],
-              ["month", "This Month"],
-              ["all", "All Time"],
-            ].map(([value, label]) => (
-              <button
-                className={`btn !min-h-9 ${preset === value ? "btn-primary" : ""}`}
-                onClick={() => applyPreset(value)}
-                key={value}
-              >
-                {label}
-              </button>
-            ))}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-lg font-extrabold">Cash flow</h2>
+          <div className="flex items-center gap-4 text-xs font-semibold text-[var(--muted)]">
+            <span className="flex items-center gap-1.5">
+              <span className="size-2.5 rounded-full bg-[#1f6b45]" />
+              Money in
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span className="size-2.5 rounded-full bg-[#c84b4b]" />
+              Money out
+            </span>
           </div>
         </div>
         {loading ? (
@@ -618,24 +646,17 @@ export default function AccountsWorkspace() {
         )}
       </section>
       <section className="mt-5">
-        <div className="mb-3 flex items-center justify-between">
-          <div>
-            <p className="text-xs font-extrabold uppercase tracking-wider text-[var(--muted)]">
-              Payment methods
-            </p>
-            <h2 className="mt-1 text-lg font-extrabold">
-              Reconciliation summary
-            </h2>
-          </div>
-          <span className="text-xs font-bold text-[var(--muted)]">
-            Current filters
+        <div className="mb-3 flex items-baseline justify-between gap-3">
+          <h2 className="text-lg font-extrabold">By payment method</h2>
+          <span className="text-xs font-semibold text-[var(--muted)]">
+            For the filters below
           </span>
         </div>
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="account-methods">
           {loading
             ? Array.from({ length: 3 }, (_, index) => (
                 <div
-                  className="h-36 loading-shimmer rounded-xl bg-slate-100"
+                  className="h-24 loading-shimmer rounded-xl bg-slate-100"
                   key={index}
                 />
               ))
@@ -645,49 +666,69 @@ export default function AccountsWorkspace() {
         </div>
       </section>
       <section className="card mt-5 p-4">
-        <div className="relative">
-          <Search
-            className="absolute left-3 top-3.5 text-[var(--muted)]"
-            size={18}
-          />
-          <input
-            className="field !pl-10"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search invoice, purchase, expense, customer, supplier or reference..."
-          />
+        <div className="flex gap-2">
+          <div className="relative min-w-0 flex-1">
+            <Search
+              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--muted)]"
+              size={18}
+            />
+            <input
+              className="field !pl-10 !pr-10"
+              type="search"
+              value={search}
+              aria-label="Search transactions"
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Search…"
+            />
+            {search && (
+              <button
+                type="button"
+                className="absolute right-2 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-lg text-[var(--muted)] hover:bg-slate-100"
+                aria-label="Clear search"
+                onClick={() => setSearch("")}
+              >
+                <X size={16} />
+              </button>
+            )}
+          </div>
+          <button
+            type="button"
+            className="btn relative !px-3 sm:!hidden"
+            aria-expanded={showFilters}
+            aria-controls="account-filters"
+            onClick={() => setShowFilters((value) => !value)}
+          >
+            <SlidersHorizontal size={17} />
+            Filters
+            {filterCount > 0 && (
+              <span className="recent-filter-count">{filterCount}</span>
+            )}
+          </button>
         </div>
-        <div className="mt-3 flex flex-wrap gap-2">
+        <div
+          className="sales-mode-switch is-3 mt-3 sm:max-w-md"
+          role="group"
+          aria-label="Direction"
+        >
           {[
             ["", "All"],
-            ["IN", "Money In"],
-            ["OUT", "Money Out"],
+            ["IN", "Money in"],
+            ["OUT", "Money out"],
           ].map(([value, label]) => (
             <button
-              className={`btn !min-h-9 ${filters.direction === value ? "btn-primary" : ""}`}
+              type="button"
+              aria-pressed={filters.direction === value}
               onClick={() => setFilter("direction", value)}
               key={label}
             >
               {label}
             </button>
           ))}
-          <span className="mx-1 hidden h-9 border-l border-[var(--line)] sm:block" />
-          {[
-            ["today", "Today"],
-            ["yesterday", "Yesterday"],
-            ["7d", "7 Days"],
-            ["month", "This Month"],
-          ].map(([value, label]) => (
-            <button
-              className={`btn !min-h-9 ${preset === value ? "bg-slate-100" : ""}`}
-              onClick={() => applyPreset(value)}
-              key={value}
-            >
-              {label}
-            </button>
-          ))}
         </div>
-        <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-6">
+        <div
+          id="account-filters"
+          className={`filter-grid mt-3 gap-2 sm:grid sm:grid-cols-2 lg:grid-cols-3 ${showFilters ? "grid" : "hidden"}`}
+        >
           <MultiSelectFilter
             label="Transaction types"
             placeholder="All transaction types"
@@ -721,49 +762,53 @@ export default function AccountsWorkspace() {
             }))}
             onChange={(values) => setFilter("source", values)}
           />
-          <input
-            className="field"
-            type="date"
-            aria-label="From date"
-            value={filters.dateFrom}
-            onChange={(event) => {
-              setPreset("custom");
-              setFilter("dateFrom", event.target.value);
-            }}
-          />
-          <input
-            className="field"
-            type="date"
-            aria-label="To date"
-            value={filters.dateTo}
-            onChange={(event) => {
-              setPreset("custom");
-              setFilter("dateTo", event.target.value);
-            }}
-          />
-          <div className="flex gap-2">
-            <select
+          <label className="date-prefix">
+            <span>From</span>
+            <input
               className="field"
-              value={`${filters.sort}:${filters.order}`}
+              type="date"
+              value={filters.dateFrom}
+              max={filters.dateTo || undefined}
               onChange={(event) => {
-                const [sort, order] = event.target.value.split(":");
-                setPage(1);
-                setFilters((current) => ({ ...current, sort, order }));
+                setPreset("custom");
+                setFilter("dateFrom", event.target.value);
               }}
-            >
-              <option value="date:desc">Newest first</option>
-              <option value="date:asc">Oldest first</option>
-              <option value="amount:desc">Amount high to low</option>
-              <option value="amount:asc">Amount low to high</option>
-            </select>
-            <button
-              className="btn !px-3"
-              onClick={clearFilters}
-              title="Clear filters"
-            >
-              <X size={17} />
+            />
+          </label>
+          <label className="date-prefix">
+            <span>To</span>
+            <input
+              className="field"
+              type="date"
+              value={filters.dateTo}
+              min={filters.dateFrom || undefined}
+              onChange={(event) => {
+                setPreset("custom");
+                setFilter("dateTo", event.target.value);
+              }}
+            />
+          </label>
+          <select
+            className="field"
+            aria-label="Sort transactions"
+            value={`${filters.sort}:${filters.order}`}
+            onChange={(event) => {
+              const [sort, order] = event.target.value.split(":");
+              setPage(1);
+              setFilters((current) => ({ ...current, sort, order }));
+            }}
+          >
+            <option value="date:desc">Newest first</option>
+            <option value="date:asc">Oldest first</option>
+            <option value="amount:desc">Amount high to low</option>
+            <option value="amount:asc">Amount low to high</option>
+          </select>
+          {hasFilters && (
+            <button type="button" className="btn" onClick={clearFilters}>
+              <RotateCcw size={16} />
+              Clear filters
             </button>
-          </div>
+          )}
         </div>
       </section>
       {error ? (

@@ -58,7 +58,7 @@ export function ThermalReceipt({ sale }) {
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             className="receipt-logo"
-            src="/oushadhi-receipt-logo-v2.png"
+            src="/brand/oushadhi-receipt-logo.svg"
             alt="Oushadhi"
             loading="eager"
           />
@@ -187,7 +187,7 @@ export function ThermalReceipt({ sale }) {
             <strong>{item.name}</strong>
             {item.saleMode !== "WHOLESALE" && Number(item.freeQuantity) > 0 && <small>Free: {item.freeQuantity} {item.saleMode === "LOOSE" ? item.baseUnit : item.packageType} (no charge)</small>}
             {Number(item.wholesaleDiscountPercent) > 0 && (
-              <small>Wholesale discount ({item.wholesaleDiscountPercent}%): {money(item.wholesaleDiscountAmount)} (included in price)</small>
+              <small>Wholesale discount {item.wholesaleDiscountPercent}%: -{money(item.wholesaleDiscountAmount || item.discount)}</small>
             )}
             {registered && (
               <small>
@@ -195,9 +195,12 @@ export function ThermalReceipt({ sale }) {
                 {showGst && ` · GST ${item.gstRate || 0}%`}
               </small>
             )}
-            {Number(item.discount) > 0 && (
-              <small>Discount: {money(item.discount)}</small>
-            )}
+            {/* With wholesale pricing, item.discount is the same amount as the line above. */}
+            {Number(item.wholesaleDiscountPercent) > 0
+              ? Number(item.discount) - Number(item.wholesaleDiscountAmount || 0) > 0.004 && (
+                <small>Extra discount: -{money(Number(item.discount) - Number(item.wholesaleDiscountAmount || 0))}</small>
+              )
+              : Number(item.discount) > 0 && <small>Discount: -{money(item.discount)}</small>}
             {showGst && (
               <small>
                 Taxable: {money(item.taxableValue)} ·{" "}
@@ -354,10 +357,9 @@ export async function printThermalReceipt(source, onFinished, receiptSnapshot) {
   documentRef.close();
   frame.onload = async () => {
     try {
-      await documentRef.fonts.load('400 26px "OushadhiPrint"');
       await documentRef.fonts.ready;
     } catch {
-      /* Use the serif fallback if the font cannot be loaded. */
+      /* System receipt fonts need no download. */
     }
     await Promise.all(
       Array.from(documentRef.images, async (image) => {

@@ -7,10 +7,8 @@ import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { toast } from "sonner";
 import {
   AlertTriangle,
-  ArrowDownUp,
   Boxes,
   CalendarDays,
-  Check,
   ChevronLeft,
   ChevronRight,
   CircleDollarSign,
@@ -22,18 +20,20 @@ import {
   IndianRupee,
   Info,
   PackageCheck,
+  Pencil,
   Plus,
   Printer,
   RotateCcw,
   Search,
+  SlidersHorizontal,
   Trash2,
   Truck,
-  UserRoundPlus,
   X,
 } from "lucide-react";
 import { serializedFilterEntries } from "@/lib/filter-utils";
 import MultiSelectFilter from "@/components/MultiSelectFilter";
 import PurchaseForm from "@/components/PurchaseForm";
+import ModalSheet from "@/components/ModalSheet";
 import { useConfirm } from "@/components/ConfirmDialog";
 
 const inputDate = (value) => {
@@ -127,7 +127,7 @@ function Help({ label, children }) {
       {open && (
         <span
           role="tooltip"
-          className="absolute bottom-full left-0 z-[110] mb-2 w-72 rounded-lg bg-[#173d29] px-3 py-2 text-left text-xs font-medium leading-5 text-white shadow-xl"
+          className="absolute bottom-full left-0 z-[110] mb-2 w-72 rounded-lg bg-[#0d2a1d] px-3 py-2 text-left text-xs font-medium leading-5 text-white shadow-xl"
         >
           {children}
         </span>
@@ -490,7 +490,7 @@ function AddSupplierModal({ onClose, onCreated }) {
       <form onSubmit={submit} className="card w-full max-w-xl p-6">
         <div className="mb-5 flex items-start justify-between">
           <div>
-            <p className="text-xs font-extrabold uppercase tracking-wider text-[var(--green)]">
+            <p className="text-[13px] font-semibold text-[var(--green)]">
               Purchase supplier
             </p>
             <h2 className="mt-1 text-2xl font-extrabold">Add supplier</h2>
@@ -677,7 +677,7 @@ function LegacyPurchaseForm({
   };
   if (success)
     return (
-      <div className="fixed inset-0 z-[80] grid place-items-center bg-[#173d29]/95 p-4 text-white">
+      <div className="fixed inset-0 z-[80] grid place-items-center bg-[#0d2a1d]/95 p-4 text-white">
         <div className="w-full max-w-lg text-center">
           <div className="success-check">
             <svg viewBox="0 0 52 52">
@@ -749,7 +749,7 @@ function LegacyPurchaseForm({
       >
         <header className="sticky top-0 z-30 flex items-start justify-between border-b border-[var(--line)] bg-white px-5 py-4 sm:rounded-t-2xl">
           <div>
-            <p className="text-xs font-extrabold uppercase tracking-[.16em] text-[var(--green)]">
+            <p className="text-[13px] font-semibold text-[var(--green)]">
               New purchase
             </p>
             <h2 className="mt-1 text-2xl font-extrabold">
@@ -768,7 +768,7 @@ function LegacyPurchaseForm({
                   <Truck size={18} />
                 </span>
                 <div>
-                  <p className="text-xs font-extrabold uppercase tracking-wider text-[var(--muted)]">
+                  <p className="text-[13px] font-semibold text-[var(--muted)]">
                     1. Purchase information
                   </p>
                   <h3 className="font-extrabold">
@@ -868,7 +868,7 @@ function LegacyPurchaseForm({
                     <Boxes size={18} />
                   </span>
                   <div>
-                    <p className="text-xs font-extrabold uppercase tracking-wider text-[var(--muted)]">
+                    <p className="text-[13px] font-semibold text-[var(--muted)]">
                       2. Purchase items
                     </p>
                     <h3 className="font-extrabold">
@@ -923,7 +923,7 @@ function LegacyPurchaseForm({
               )}
             </section>
             <section className="card p-5">
-              <p className="text-xs font-extrabold uppercase tracking-wider text-[var(--muted)]">
+              <p className="text-[13px] font-semibold text-[var(--muted)]">
                 3. Charges & discount
               </p>
               <div className="mt-4 grid gap-4 sm:grid-cols-3">
@@ -972,7 +972,7 @@ function LegacyPurchaseForm({
               </div>
             </section>
             <section className="card p-5">
-              <p className="text-xs font-extrabold uppercase tracking-wider text-[var(--muted)]">
+              <p className="text-[13px] font-semibold text-[var(--muted)]">
                 4. Payment
               </p>
               <div className="mt-4 flex flex-wrap gap-2">
@@ -1055,7 +1055,7 @@ function LegacyPurchaseForm({
             </section>
           </main>
           <aside className="card top-24 p-5 lg:sticky">
-            <p className="text-xs font-extrabold uppercase tracking-wider text-[var(--green)]">
+            <p className="text-[13px] font-semibold text-[var(--green)]">
               Purchase summary
             </p>
             <div className="mt-5 space-y-3 text-sm">
@@ -1146,7 +1146,7 @@ function LegacyPurchaseForm({
           <div className="card max-h-[86vh] w-full max-w-2xl overflow-hidden">
             <div className="flex items-center justify-between border-b border-[var(--line)] p-5">
               <div>
-                <p className="text-xs font-extrabold uppercase tracking-wider text-[var(--green)]">
+                <p className="text-[13px] font-semibold text-[var(--green)]">
                   Purchase items
                 </p>
                 <h3 className="text-xl font-extrabold">Add product</h3>
@@ -1281,108 +1281,211 @@ function PurchaseDrawer({
     }, 120);
     return () => clearTimeout(timer);
   }, [autoPrint]);
+  const status = purchase.purchaseStatus || "RECEIVED",
+    supplierName =
+      purchase.supplierId?.name || purchase.supplierSnapshot?.name || "—",
+    supplierPhone =
+      purchase.supplierId?.phone || purchase.supplierSnapshot?.phone || "";
   return (
-    <div
-      className="fixed inset-0 z-[60] bg-black/35"
-      onMouseDown={(event) => event.target === event.currentTarget && onClose()}
-    >
-      <aside className="purchase-print ml-auto flex h-full w-full max-w-2xl flex-col bg-white shadow-2xl">
-        <header className="flex items-start justify-between border-b border-[var(--line)] p-5">
-          <div>
-            <p className="text-xs font-extrabold uppercase tracking-wider text-[var(--green)]">
-              Purchase details
-            </p>
-            <h2 className="mt-1 text-2xl font-extrabold">
-              {purchase.purchaseNumber}
-            </h2>
-            <div className="mt-2 flex gap-2">
-              <Badge value={purchase.purchaseStatus || "RECEIVED"} />
-              <Badge value={purchase.paymentStatus || "PAID"} />
-            </div>
-          </div>
-          <button onClick={onClose}>
-            <X />
-          </button>
-        </header>
-        <div className="flex gap-1 border-b border-[var(--line)] px-5">
-          {["overview", "items", "stock entries"].map((value) => (
+    <>
+      <ModalSheet
+        variant="drawer"
+        size="lg"
+        z={60}
+        className="purchase-print"
+        busy={saving}
+        onClose={onClose}
+        title={purchase.purchaseNumber}
+        description={
+          <span className="mt-1 flex flex-wrap items-center gap-2">
+            <Badge value={status} />
+            <Badge value={purchase.paymentStatus || "PAID"} />
+            <span>{date(purchase.purchasedAt, true)}</span>
+          </span>
+        }
+        headerExtra={
+          <div className="flex gap-1">
             <button
-              className={`border-b-2 px-3 py-3 text-sm font-extrabold capitalize ${tab === value ? "border-[var(--green)] text-[var(--green)]" : "border-transparent text-[var(--muted)]"}`}
+              type="button"
+              className="checkout-close"
+              onClick={print}
+              aria-label="Print purchase"
+              title="Print"
+            >
+              <Printer size={17} />
+            </button>
+            <button
+              type="button"
+              className="checkout-close"
+              onClick={() => onDuplicate(purchase)}
+              aria-label="Duplicate purchase"
+              title="Duplicate"
+            >
+              <Copy size={17} />
+            </button>
+          </div>
+        }
+        footer={
+          editing ? (
+            <>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => {
+                  setEditing(false);
+                  setInvoice(purchase.supplierInvoiceNumber || "");
+                  setNotes(purchase.notes || "");
+                }}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={saving}
+                onClick={saveMetadata}
+              >
+                {saving ? "Saving…" : "Save details"}
+              </button>
+            </>
+          ) : status === "DRAFT" ? (
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => onEditDraft(purchase)}
+            >
+              <Pencil size={16} />
+              Continue draft
+            </button>
+          ) : status !== "CANCELLED" ? (
+            <>
+              <button
+                type="button"
+                className="btn btn-danger"
+                onClick={() => setCancelling(true)}
+              >
+                <RotateCcw size={16} />
+                Cancel purchase
+              </button>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => {
+                  setTab("overview");
+                  setEditing(true);
+                }}
+              >
+                <Pencil size={16} />
+                Edit details
+              </button>
+            </>
+          ) : null
+        }
+      >
+        <div
+          className="msheet-tabs sales-mode-switch is-3 mb-5"
+          role="group"
+          aria-label="Purchase sections"
+        >
+          {[
+            ["overview", "Overview"],
+            ["items", `Items (${items.length})`],
+            ["stock entries", "Stock entries"],
+          ].map(([value, label]) => (
+            <button
+              type="button"
+              aria-pressed={tab === value}
               key={value}
               onClick={() => setTab(value)}
             >
-              {value}
+              {label}
             </button>
           ))}
         </div>
-        <div className="flex-1 overflow-y-auto p-5">
-          {tab === "overview" && (
-            <div className="space-y-6">
-              <section className="grid gap-4 sm:grid-cols-2">
-                <div>
-                  <span className="label">Supplier</span>
-                  <strong>
-                    {purchase.supplierId?.name ||
-                      purchase.supplierSnapshot?.name}
-                  </strong>
-                  <p className="text-sm text-[var(--muted)]">
-                    {purchase.supplierId?.phone ||
-                      purchase.supplierSnapshot?.phone ||
-                      ""}
-                  </p>
-                </div>
-                <div>
-                  <span className="label">Supplier invoice</span>
+        {tab === "overview" && (
+          <div className="space-y-5">
+            <div className="grid grid-cols-2 gap-3">
+              <div className="cust-stat">
+                <span>Total</span>
+                <strong>{money(purchase.total)}</strong>
+              </div>
+              <div className="cust-stat">
+                <span>Balance due</span>
+                <strong
+                  className={
+                    Number(purchase.balanceDue) > 0 ? "text-amber-700" : ""
+                  }
+                >
+                  {money(purchase.balanceDue)}
+                </strong>
+              </div>
+            </div>
+            <dl className="purchase-facts">
+              <div className="col-span-2 sm:col-span-1">
+                <dt>Supplier</dt>
+                <dd>
+                  {supplierName}
+                  {supplierPhone && (
+                    <a
+                      className="block text-sm font-semibold text-[var(--green)]"
+                      href={`tel:${supplierPhone}`}
+                    >
+                      {supplierPhone}
+                    </a>
+                  )}
+                </dd>
+              </div>
+              <div className="col-span-2 sm:col-span-1">
+                <dt>Supplier invoice</dt>
+                <dd>
                   {editing ? (
                     <input
                       className="field"
+                      autoFocus
+                      aria-label="Supplier invoice"
                       value={invoice}
                       onChange={(event) => setInvoice(event.target.value)}
                     />
                   ) : (
-                    <strong>{purchase.supplierInvoiceNumber || "—"}</strong>
+                    purchase.supplierInvoiceNumber || "—"
                   )}
-                </div>
-                <div>
-                  <span className="label">Purchase date</span>
-                  <strong>{date(purchase.purchasedAt, true)}</strong>
-                </div>
-                <div>
-                  <span className="label">Payment method</span>
-                  <strong>{purchase.paymentMethod || "—"}</strong>
-                  <p className="text-sm text-[var(--muted)]">
-                    {purchase.paymentReference || "No reference"}
-                  </p>
-                </div>
-                <div className="sm:col-span-2">
-                  <span className="label">Notes</span>
+                </dd>
+              </div>
+              <div>
+                <dt>Payment</dt>
+                <dd>
+                  {purchase.paymentMethod || "—"}
+                  {purchase.paymentReference && (
+                    <span className="block text-xs font-normal text-[var(--muted)]">
+                      Ref {purchase.paymentReference}
+                    </span>
+                  )}
+                </dd>
+              </div>
+              <div>
+                <dt>Received</dt>
+                <dd>
+                  {packages} paid{free ? ` + ${free} free` : ""}
+                </dd>
+              </div>
+              <div className="col-span-2">
+                <dt>Notes</dt>
+                <dd className="!font-normal">
                   {editing ? (
                     <textarea
                       className="field min-h-20"
+                      aria-label="Notes"
                       value={notes}
                       onChange={(event) => setNotes(event.target.value)}
                     />
                   ) : (
-                    <p>{purchase.notes || "—"}</p>
+                    purchase.notes || "—"
                   )}
-                </div>
-                {editing && (
-                  <div className="sm:col-span-2 flex justify-end gap-2">
-                    <button className="btn" onClick={() => setEditing(false)}>
-                      Cancel
-                    </button>
-                    <button
-                      className="btn btn-primary"
-                      disabled={saving}
-                      onClick={saveMetadata}
-                    >
-                      Save details
-                    </button>
-                  </div>
-                )}
-              </section>
+                </dd>
+              </div>
+            </dl>
               <section className="rounded-2xl bg-[#f3f6f1] p-5">
-                <p className="label">Summary</p>
+                <h3 className="mb-3 font-extrabold">Totals</h3>
                 <div className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm">
                   <span>Products</span>
                   <strong className="text-right">
@@ -1428,8 +1531,8 @@ function PurchaseDrawer({
                   </p>
                 </div>
               )}
-            </div>
-          )}
+          </div>
+        )}
           {tab === "items" && (
             <div className="space-y-3">
               {items.map((item, index) => {
@@ -1515,78 +1618,55 @@ function PurchaseDrawer({
               )}
             </div>
           )}
-        </div>
-        <footer className="flex flex-wrap justify-end gap-2 border-t border-[var(--line)] p-4">
-          <button className="btn" onClick={print}>
-            <Printer size={16} />
-            Print
-          </button>
-          <button className="btn" onClick={() => onDuplicate(purchase)}>
-            <Copy size={16} />
-            Duplicate
-          </button>
-          {purchase.purchaseStatus === "DRAFT" ? (
-            <button
-              className="btn btn-primary"
-              onClick={() => onEditDraft(purchase)}
-            >
-              Edit draft
-            </button>
-          ) : (
-            purchase.purchaseStatus !== "CANCELLED" && (
-              <>
-                <button className="btn" onClick={() => setEditing(true)}>
-                  Edit details
-                </button>
-                <button
-                  className="btn btn-danger"
-                  onClick={() => setCancelling(true)}
-                >
-                  <RotateCcw size={16} />
-                  Cancel purchase
-                </button>
-              </>
-            )
-          )}
-        </footer>
-      </aside>
+      </ModalSheet>
       {cancelling && (
-        <div className="fixed inset-0 z-[80] grid place-items-center bg-black/45 p-4">
-          <div className="card w-full max-w-md p-6">
-            <AlertTriangle className="text-amber-600" />
-            <h3 className="mt-3 text-xl font-extrabold">
-              Cancel this purchase?
-            </h3>
-            <p className="mt-2 text-sm leading-6 text-[var(--muted)]">
-              Inventory will be reversed only if every received package is still
-              available. The original purchase and reversal entries remain
-              auditable.
-            </p>
-            <label className="mt-4 block">
-              <span className="label">Reason</span>
-              <textarea
-                className="field min-h-20"
-                value={reason}
-                onChange={(event) => setReason(event.target.value)}
-                placeholder="Why is this purchase being cancelled?"
-              />
-            </label>
-            <div className="mt-5 flex justify-end gap-2">
-              <button className="btn" onClick={() => setCancelling(false)}>
+        <ModalSheet
+          size="sm"
+          z={80}
+          busy={saving}
+          title="Cancel this purchase?"
+          description="Stock is reversed only if every package received is still on the shelf."
+          onClose={() => setCancelling(false)}
+          footer={
+            <>
+              <button
+                type="button"
+                className="btn"
+                disabled={saving}
+                onClick={() => setCancelling(false)}
+              >
                 Keep purchase
               </button>
               <button
+                type="button"
                 className="btn btn-danger"
                 disabled={saving}
                 onClick={cancel}
               >
-                Cancel purchase
+                {saving ? "Cancelling…" : "Cancel purchase"}
               </button>
-            </div>
+            </>
+          }
+        >
+          <div className="mb-4 flex gap-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
+            <AlertTriangle size={18} className="mt-0.5 shrink-0" />
+            <p>
+              The original purchase and the reversal both stay in the history.
+            </p>
           </div>
-        </div>
+          <label className="block">
+            <span className="label">Reason</span>
+            <textarea
+              className="field min-h-24"
+              autoFocus
+              value={reason}
+              onChange={(event) => setReason(event.target.value)}
+              placeholder="For example: wrong supplier, items returned"
+            />
+          </label>
+        </ModalSheet>
       )}
-    </div>
+    </>
   );
 }
 
@@ -1613,7 +1693,8 @@ export default function PurchasesWorkspace() {
     [form, setForm] = useState(null),
     [detail, setDetail] = useState(null),
     [detailLoading, setDetailLoading] = useState(false),
-    [autoPrint, setAutoPrint] = useState(false);
+    [autoPrint, setAutoPrint] = useState(false),
+    [showFilters, setShowFilters] = useState(false);
   useEffect(() => {
     const query = new URLSearchParams(window.location.search).get("search");
     if (!query) return;
@@ -1666,6 +1747,11 @@ export default function PurchasesWorkspace() {
       setDetailLoading(false);
     }
   }
+  const filterCount =
+    filters.supplier.length +
+    filters.paymentStatus.length +
+    filters.purchaseStatus.length +
+    (quick === "custom" && (filters.dateFrom || filters.dateTo) ? 1 : 0);
   function range(type) {
     const now = new Date(),
       from = new Date(now),
@@ -1770,26 +1856,25 @@ export default function PurchasesWorkspace() {
     kpis = data?.kpis || {};
   return (
     <>
-      <div className="mb-7 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p className="mb-2 text-xs font-extrabold uppercase tracking-[.16em] text-[var(--green)]">
-            Inventory receiving
-          </p>
+      <header className="mb-6 flex flex-wrap items-end justify-between gap-3">
+        <div className="min-w-0">
           <h1 className="text-3xl font-extrabold tracking-tight">Purchases</h1>
-          <p className="mt-2 max-w-2xl text-sm leading-6 text-[var(--muted)]">
-            Receive supplier stock, manage batches, track purchase costs and
-            review purchase history.
+          <p className="mt-1.5 max-w-2xl text-sm leading-6 text-[var(--muted)]">
+            Receive supplier stock, record batches and keep track of what you
+            owe.
           </p>
         </div>
-        <button
-          className="btn btn-primary"
-          onClick={() => setForm(emptyForm())}
-        >
-          <Plus size={18} />
-          New purchase
-        </button>
-      </div>
-      <div className="mb-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="flex w-full gap-2 sm:w-auto">
+          <button
+            className="btn btn-primary max-sm:!flex-[1_1_100%]"
+            onClick={() => setForm(emptyForm())}
+          >
+            <Plus size={18} />
+            New purchase
+          </button>
+        </div>
+      </header>
+      <div className="stat-grid mb-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {[
           {
             label: "Purchases today",
@@ -1816,53 +1901,86 @@ export default function PurchasesWorkspace() {
             icon: Truck,
           },
         ].map(({ label, value, note, icon: Icon }) => (
-          <div className="card p-5" key={label}>
-            <div className="mb-4 flex items-center justify-between">
-              <span className="grid size-10 place-items-center rounded-xl bg-[var(--green-soft)] text-[var(--green)]">
+          <div className="card p-4" key={label}>
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-[13px] font-semibold text-[var(--muted)]">
+                  {label}
+                </p>
+                <p className="mt-2 text-2xl font-extrabold tabular-nums">
+                  {loading ? "—" : value}
+                </p>
+                <p className="mt-1 text-xs text-[var(--muted)]">{note}</p>
+              </div>
+              <span className="consult-kpi-icon">
                 <Icon size={19} />
               </span>
-              <span className="text-xs font-bold text-[var(--muted)]">
-                Live
-              </span>
             </div>
-            <p className="text-sm font-bold text-[var(--muted)]">{label}</p>
-            <p className="mt-1 text-2xl font-extrabold">
-              {loading ? "—" : value}
-            </p>
-            <p className="mt-1 text-xs text-[var(--muted)]">{note}</p>
           </div>
         ))}
       </div>
       <section className="card mb-5 p-4">
-        <div className="relative">
-          <Search
-            className="absolute left-3 top-3.5 text-[var(--muted)]"
-            size={18}
-          />
-          <input
-            className="field !pl-10"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search purchase ID, supplier, invoice, product, SKU or batch…"
-          />
+        <div className="flex gap-2">
+          <div className="relative min-w-0 flex-1">
+            <Search
+              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--muted)]"
+              size={18}
+            />
+            <input
+              className="field !pl-10 !pr-10"
+              type="search"
+              value={search}
+              aria-label="Search purchases"
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Search purchases…"
+            />
+            {search && (
+              <button
+                type="button"
+                className="absolute right-2 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-lg text-[var(--muted)] hover:bg-slate-100"
+                aria-label="Clear search"
+                onClick={() => setSearch("")}
+              >
+                <X size={16} />
+              </button>
+            )}
+          </div>
+          <button
+            type="button"
+            className="btn relative !px-3 sm:!hidden"
+            aria-expanded={showFilters}
+            aria-controls="purchase-filters"
+            onClick={() => setShowFilters((value) => !value)}
+          >
+            <SlidersHorizontal size={17} />
+            Filters
+            {filterCount > 0 && (
+              <span className="recent-filter-count">{filterCount}</span>
+            )}
+          </button>
         </div>
-        <div className="mt-3 flex flex-wrap gap-2">
+        <div className="chip-row mt-3 flex gap-2">
           {[
-            ["all", "All"],
+            ["all", "All dates"],
             ["today", "Today"],
-            ["week", "This week"],
+            ["week", "Last 7 days"],
             ["month", "This month"],
           ].map(([value, label]) => (
             <button
+              type="button"
+              className="sales-filter-chip"
+              aria-pressed={quick === value}
               key={value}
-              className={`btn !min-h-9 ${quick === value ? "btn-primary" : ""}`}
               onClick={() => range(value)}
             >
               {label}
             </button>
           ))}
         </div>
-        <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-6">
+        <div
+          id="purchase-filters"
+          className={`filter-grid mt-3 gap-2 sm:grid sm:grid-cols-2 lg:grid-cols-3 ${showFilters ? "grid" : "hidden"}`}
+        >
           <MultiSelectFilter
             label="Suppliers"
             placeholder="All suppliers"
@@ -1907,65 +2025,73 @@ export default function PurchasesWorkspace() {
               setFilters({ ...filters, purchaseStatus: values });
             }}
           />
-          <input
-            className="field"
-            type="date"
-            aria-label="From date"
-            value={filters.dateFrom}
-            onChange={(event) => {
-              setQuick("custom");
-              setPage(1);
-              setFilters({ ...filters, dateFrom: event.target.value });
-            }}
-          />
-          <input
-            className="field"
-            type="date"
-            aria-label="To date"
-            value={filters.dateTo}
-            onChange={(event) => {
-              setQuick("custom");
-              setPage(1);
-              setFilters({ ...filters, dateTo: event.target.value });
-            }}
-          />
-          <div className="flex gap-2">
-            <select
+          <label className="date-prefix">
+            <span>From</span>
+            <input
               className="field"
-              value={`${filters.sort}:${filters.order}`}
+              type="date"
+              value={filters.dateFrom}
+              max={filters.dateTo || undefined}
               onChange={(event) => {
-                const [sort, order] = event.target.value.split(":");
-                setFilters({ ...filters, sort, order });
-              }}
-            >
-              <option value="date:desc">Newest first</option>
-              <option value="date:asc">Oldest first</option>
-              <option value="supplier:asc">Supplier A–Z</option>
-              <option value="total:desc">Highest total</option>
-              <option value="total:asc">Lowest total</option>
-              <option value="paymentStatus:asc">Payment status</option>
-            </select>
-            <button
-              className="btn !px-3"
-              title="Clear filters"
-              onClick={() => {
-                setSearch("");
-                setQuick("all");
+                setQuick("custom");
                 setPage(1);
-                setFilters({
-                  supplier: [],
-                  paymentStatus: [],
-                  purchaseStatus: [],
-                  dateFrom: "",
-                  dateTo: "",
-                  sort: "date",
-                  order: "desc",
-                });
+                setFilters({ ...filters, dateFrom: event.target.value });
               }}
+            />
+          </label>
+          <label className="date-prefix">
+            <span>To</span>
+            <input
+              className="field"
+              type="date"
+              value={filters.dateTo}
+              min={filters.dateFrom || undefined}
+              onChange={(event) => {
+                setQuick("custom");
+                setPage(1);
+                setFilters({ ...filters, dateTo: event.target.value });
+              }}
+            />
+          </label>
+          <select
+            className="field"
+            aria-label="Sort purchases"
+            value={`${filters.sort}:${filters.order}`}
+            onChange={(event) => {
+              const [sort, order] = event.target.value.split(":");
+              setFilters({ ...filters, sort, order });
+            }}
+          >
+            <option value="date:desc">Newest first</option>
+            <option value="date:asc">Oldest first</option>
+            <option value="supplier:asc">Supplier A–Z</option>
+            <option value="total:desc">Highest total</option>
+            <option value="total:asc">Lowest total</option>
+            <option value="paymentStatus:asc">Payment status</option>
+          </select>
+          {(filterCount > 0 || quick !== "all") && (
+            <button
+              type="button"
+              className="btn"
+              onClick={() => {
+              setSearch("");
+              setQuick("all");
+              setPage(1);
+              setFilters({
+                supplier: [],
+                paymentStatus: [],
+                purchaseStatus: [],
+                dateFrom: "",
+                dateTo: "",
+                sort: "date",
+                order: "desc",
+              });
+            }}
             >
-              <X size={17} />
+              <RotateCcw size={16} />
+              Clear filters
             </button>
-          </div>
+          )}
         </div>
       </section>
       {error ? (

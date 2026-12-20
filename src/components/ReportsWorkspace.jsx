@@ -16,7 +16,6 @@ import {
   YAxis,
 } from "recharts";
 import {
-  ArrowRight,
   BarChart3,
   Boxes,
   ChevronLeft,
@@ -273,10 +272,10 @@ function valueOf(row, column) {
 }
 function Kpis({ items = [] }) {
   return (
-    <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6">
+    <section className="stat-grid grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
       {items.map((item) => (
-        <article className="card p-5" key={item.label}>
-          <p className="text-xs font-extrabold uppercase tracking-wider text-[var(--muted)]">
+        <article className="card p-4" key={item.label}>
+          <p className="text-[13px] font-semibold text-[var(--muted)]">
             {item.label}
           </p>
           {item.type === "unavailable" ? (
@@ -287,7 +286,7 @@ function Kpis({ items = [] }) {
               <p className="mt-1 text-xs text-[var(--muted)]">{item.note}</p>
             </>
           ) : (
-            <p className="mt-3 text-2xl font-extrabold">
+            <p className="mt-2 text-2xl font-extrabold tabular-nums">
               {item.type === "money" ? money(item.value) : (item.value ?? 0)}
             </p>
           )}
@@ -299,10 +298,8 @@ function Kpis({ items = [] }) {
 function ChartCard({ title, children }) {
   return (
     <section className="card p-5">
-      <h2 className="text-sm font-extrabold uppercase tracking-wider text-[var(--muted)]">
-        {title}
-      </h2>
-      <div className="mt-4 h-72">{children}</div>
+      <h2 className="font-extrabold">{title}</h2>
+      <div className="mt-4 h-64 sm:h-72">{children}</div>
     </section>
   );
 }
@@ -313,7 +310,7 @@ function Overview({ data, openReport, allowed }) {
     <>
       <Kpis items={data.kpis} />
       <div className="mt-5 grid gap-5 xl:grid-cols-[1.4fr_.6fr]">
-        <ChartCard title="Sales Trend">
+        <ChartCard title="Sales trend">
           <ResponsiveContainer width="100%" height="100%">
             <AreaChart data={trend}>
               <defs>
@@ -341,7 +338,7 @@ function Overview({ data, openReport, allowed }) {
             </AreaChart>
           </ResponsiveContainer>
         </ChartCard>
-        <ChartCard title="Business Movement">
+        <ChartCard title="Money movement">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={movement} layout="vertical">
               <CartesianGrid strokeDasharray="3 3" horizontal={false} />
@@ -358,37 +355,53 @@ function Overview({ data, openReport, allowed }) {
           </ResponsiveContainer>
         </ChartCard>
       </div>
-      <section className="mt-7">
-        <div>
-          <p className="text-xs font-extrabold uppercase tracking-[.16em] text-[var(--green)]">
-            Report library
-          </p>
-          <h2 className="mt-1 text-2xl font-extrabold">
-            Explore detailed reports
-          </h2>
-        </div>
-        <div className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          {allReports
-            .filter(
-              (item) => item.id !== "overview" && allowed.includes(item.id),
-            )
-            .map((item) => (
-              <button
-                className="card group p-5 text-left transition hover:-translate-y-0.5 hover:border-[#8cae98]"
-                onClick={() => openReport(item.id)}
-                key={item.id}
-              >
-                <span className="grid size-10 place-items-center rounded-xl bg-[var(--green-soft)] text-[var(--green)]">
-                  <item.icon size={19} />
-                </span>
-                <h3 className="mt-5 font-extrabold">{item.label}</h3>
-                <p className="mt-1 text-sm text-[var(--muted)]">
-                  {item.description}
-                </p>
-                <span className="mt-5 flex items-center gap-2 text-sm font-extrabold text-[var(--green)]">
-                  View report <ArrowRight size={15} />
-                </span>
-              </button>
+      <section className="mt-8">
+        <h2 className="text-xl font-extrabold">Detailed reports</h2>
+        <p className="mt-1 text-sm text-[var(--muted)]">
+          Pick a report to see every record behind these numbers.
+        </p>
+        <div className="report-library mt-4">
+          {reportGroups
+            .map((group) => ({
+              ...group,
+              items: group.items.filter(
+                (item) => item.id !== "overview" && allowed.includes(item.id),
+              ),
+            }))
+            .filter((group) => group.items.length)
+            .map((group) => (
+              <section className="report-group" key={group.label}>
+                <h3 className="report-group-title">
+                  {group.label}
+                  <span>{group.items.length}</span>
+                </h3>
+                <div className="card overflow-hidden">
+                  {group.items.map((item) => (
+                    <button
+                      type="button"
+                      className="report-row"
+                      onClick={() => openReport(item.id)}
+                      key={item.id}
+                    >
+                      <span className="consult-kpi-icon !size-9">
+                        <item.icon size={17} />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate font-bold">
+                          {item.label}
+                        </span>
+                        <span className="block truncate text-xs text-[var(--muted)]">
+                          {item.description}
+                        </span>
+                      </span>
+                      <ChevronRight
+                        size={17}
+                        className="shrink-0 text-[var(--muted)]"
+                      />
+                    </button>
+                  ))}
+                </div>
+              </section>
             ))}
         </div>
       </section>
@@ -495,72 +508,119 @@ export default function ReportsWorkspace({ initialReport = "overview" }) {
     pagination = data?.pagination || { page: 1, pages: 1, total: 0, limit: 25 };
   return (
     <div className="report-print">
-      <header className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p className="text-xs font-extrabold uppercase tracking-[.16em] text-[var(--green)]">
-            Reporting & analytics
-          </p>
-          <h1 className="mt-2 text-3xl font-extrabold">
-            {data?.title || selected?.label || "Reports"}
+      <header className="mb-5 flex flex-wrap items-end justify-between gap-3">
+        <div className="min-w-0">
+          {report !== "overview" && (
+            <button
+              type="button"
+              className="report-controls mb-2 inline-flex items-center gap-1 text-sm font-bold text-[var(--green)] hover:underline"
+              onClick={() => openReport("overview")}
+            >
+              <ChevronLeft size={16} />
+              All reports
+            </button>
+          )}
+          <h1 className="text-3xl font-extrabold tracking-tight">
+            {report === "overview"
+              ? "Reports"
+              : data?.title || selected?.label || "Reports"}
           </h1>
-          <p className="mt-2 max-w-2xl text-sm leading-6 text-[var(--muted)]">
-            {data?.description ||
-              "Analyze sales, inventory, purchases, expenses and business performance."}
+          <p className="mt-1.5 max-w-2xl text-sm leading-6 text-[var(--muted)]">
+            {report === "overview"
+              ? "How the shop is doing, with every detailed report one tap away."
+              : data?.description || selected?.description}
           </p>
         </div>
-        <div className="report-actions flex gap-2">
+        <div className="report-actions flex w-full gap-2 sm:w-auto">
           {data?.access?.canExport && report !== "overview" && (
-            <button className="btn" onClick={exportCsv}>
+            <button className="btn max-sm:!flex-[1_1_0%]" onClick={exportCsv}>
               <Download size={17} />
               Export CSV
             </button>
           )}
-          <button className="btn" onClick={() => window.print()}>
+          <button
+            className="btn max-sm:!flex-[1_1_0%]"
+            onClick={() => window.print()}
+          >
             <Printer size={17} />
             Print
           </button>
         </div>
       </header>
       <section className="report-controls card mb-5 p-4">
-        <div className="flex gap-2 overflow-x-auto pb-1">
-          {[
-            ["today", "Today"],
-            ["yesterday", "Yesterday"],
-            ["7days", "7 Days"],
-            ["30days", "30 Days"],
-            ["month", "This Month"],
-            ["lastMonth", "Last Month"],
-            ["year", "This Year"],
-            ["custom", "Custom"],
-          ].map(([value, label]) => (
-            <button
-              className={`btn !min-h-9 shrink-0 ${preset === value ? "btn-primary" : ""}`}
-              onClick={() => choosePreset(value)}
-              key={value}
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
+          <label className="report-picker">
+            <span className="sr-only">Report</span>
+            <FileBarChart size={17} aria-hidden="true" />
+            <select
+              className="field"
+              value={report}
+              onChange={(event) => openReport(event.target.value)}
             >
-              {label}
-            </button>
-          ))}
+              {reportGroups.map((group) => {
+                const items = group.items.filter((item) =>
+                  allowed.includes(item.id),
+                );
+                return items.length ? (
+                  <optgroup label={group.label} key={group.label}>
+                    {items.map((item) => (
+                      <option value={item.id} key={item.id}>
+                        {item.label}
+                      </option>
+                    ))}
+                  </optgroup>
+                ) : null;
+              })}
+            </select>
+          </label>
+          <div
+            className="chip-row flex min-w-0 gap-2 lg:flex-wrap"
+            role="group"
+            aria-label="Period"
+          >
+            {[
+              ["today", "Today"],
+              ["yesterday", "Yesterday"],
+              ["7days", "Last 7 days"],
+              ["30days", "Last 30 days"],
+              ["month", "This month"],
+              ["lastMonth", "Last month"],
+              ["year", "This year"],
+              ["custom", "Custom"],
+            ].map(([value, label]) => (
+              <button
+                type="button"
+                className="sales-filter-chip"
+                aria-pressed={preset === value}
+                onClick={() => choosePreset(value)}
+                key={value}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
         </div>
         {preset === "custom" && (
-          <div className="mt-3 grid gap-3 sm:grid-cols-2">
-            <label>
-              <span className="label">From</span>
+          <div className="mt-3 grid grid-cols-2 gap-2 sm:max-w-md">
+            <label className="date-prefix">
+              <span>From</span>
               <input
                 className="field"
                 type="date"
                 value={dates.dateFrom}
+                max={dates.dateTo || undefined}
                 onChange={(event) =>
                   setDates({ ...dates, dateFrom: event.target.value })
                 }
               />
             </label>
-            <label>
-              <span className="label">To</span>
+            <label className="date-prefix">
+              <span>To</span>
               <input
                 className="field"
                 type="date"
                 value={dates.dateTo}
+                min={dates.dateFrom || undefined}
                 onChange={(event) =>
                   setDates({ ...dates, dateTo: event.target.value })
                 }
@@ -569,19 +629,6 @@ export default function ReportsWorkspace({ initialReport = "overview" }) {
           </div>
         )}
       </section>
-      <nav className="report-controls mb-5 flex gap-2 overflow-x-auto pb-2">
-        {allReports
-          .filter((item) => allowed.includes(item.id))
-          .map((item) => (
-            <button
-              className={`btn shrink-0 ${report === item.id ? "btn-primary" : ""}`}
-              onClick={() => openReport(item.id)}
-              key={item.id}
-            >
-              {item.label}
-            </button>
-          ))}
-      </nav>
       {error ? (
         <section className="card grid min-h-72 place-items-center p-8 text-center">
           <div>
@@ -598,7 +645,7 @@ export default function ReportsWorkspace({ initialReport = "overview" }) {
         </section>
       ) : loading ? (
         <>
-          <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+          <section className="stat-grid grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
             {Array.from({ length: 5 }, (_, index) => (
               <div
                 className="card h-28 loading-shimmer bg-slate-100"
@@ -660,17 +707,19 @@ export default function ReportsWorkspace({ initialReport = "overview" }) {
             </div>
           )}
           <section className="report-controls card mt-5 p-4">
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="filter-grid grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
               <label className="relative">
                 <Search
-                  className="absolute left-3 top-3 text-[var(--muted)]"
+                  className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--muted)]"
                   size={18}
                 />
                 <input
                   className="field !pl-10"
+                  type="search"
+                  aria-label="Search this report"
                   value={search}
                   onChange={(event) => setSearch(event.target.value)}
-                  placeholder="Search this report..."
+                  placeholder="Search this report…"
                 />
               </label>
               {report === "sales" && (
@@ -744,13 +793,14 @@ export default function ReportsWorkspace({ initialReport = "overview" }) {
               {data?.columns?.length > 0 && (
                 <select
                   className="field"
+                  aria-label="Sort by"
                   value={sort}
                   onChange={(event) => {
                     setSort(event.target.value);
                     setPage(1);
                   }}
                 >
-                  <option value="">Default sorting</option>
+                  <option value="">Default order</option>
                   {data.columns.map((column) => (
                     <option value={column.key} key={column.key}>
                       {column.label}
@@ -760,6 +810,7 @@ export default function ReportsWorkspace({ initialReport = "overview" }) {
               )}
               <select
                 className="field"
+                aria-label="Sort direction"
                 value={order}
                 onChange={(event) => setOrder(event.target.value)}
               >

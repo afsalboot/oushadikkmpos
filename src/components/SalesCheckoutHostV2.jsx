@@ -4,13 +4,29 @@ import { isExternalPurchase } from "@/lib/external-purchase";
 
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import {
+  Banknote,
   Check,
+  Clock3,
+  CreditCard,
+  Landmark,
   Plus,
   Search,
+  Smartphone,
+  Split,
+  Truck,
   UserRound,
   WalletCards,
   X,
 } from "lucide-react";
+
+const PAYMENT_META = {
+  CASH: ["Cash", Banknote],
+  UPI: ["UPI", Smartphone],
+  BANK: ["Bank", Landmark],
+  CARD: ["Card", CreditCard],
+  SPLIT: ["Split", Split],
+  CREDIT: ["Credit", Clock3],
+};
 import { toast } from "sonner";
 import { calculateSalePricing } from "@/services/pricing.service";
 import { GST_STATES } from "@/lib/gst-states";
@@ -525,9 +541,12 @@ export default function SalesCheckoutHostV2() {
     setCustomerType("EXISTING");
     setDuplicate(null);
   }
+  const cashSuggestions = [...new Set([total, ...[10, 50, 100, 500, 1000, 2000].map((step) => Math.ceil(total / step) * step)])]
+    .filter((value) => value > 0)
+    .slice(0, 4);
   return (
     <>
-      {preparing && <div className="fixed inset-0 z-[110] grid place-items-center bg-black/20" role="status" aria-live="polite"><div className="card flex items-center gap-3 p-5"><LoadingShimmer className="loading-shimmer-icon" size={20} />Processing payment…</div></div>}
+      {preparing && <div className="fixed inset-0 z-[110] grid place-items-center bg-black/20" role="status" aria-live="polite"><div className="card flex items-center gap-3 p-5 font-semibold"><LoadingShimmer className="loading-shimmer-icon" size={20} />Processing payment…</div></div>}
       {open && (
         <div
           className="fixed inset-0 z-[100] grid place-items-center bg-black/50 p-4"
@@ -537,35 +556,37 @@ export default function SalesCheckoutHostV2() {
         >
           <form
             onSubmit={complete}
-            className={`card max-h-[94vh] w-full ${cartCustomer ? "max-w-lg" : "max-w-4xl"} overflow-y-auto p-6`}
+            className={`card checkout-dialog flex max-h-[94dvh] w-full ${cartCustomer ? "max-w-lg" : "max-w-5xl"} flex-col overflow-hidden !p-0`}
             role="dialog"
             aria-modal="true"
             aria-labelledby="checkout-title"
           >
             <fieldset disabled={saving} className="contents">
-            <div className="flex items-start justify-between">
-              <div>
-                <p className="text-xs font-extrabold uppercase tracking-[.16em] text-[var(--green)]">
+            <header className="flex shrink-0 items-center justify-between gap-4 border-b border-[var(--line)] px-5 py-4 sm:px-6">
+              <div className="min-w-0">
+                <p className="text-[13px] font-semibold text-[var(--green)]">
                   {editingSale ? "Save edited sale" : "Checkout"}
                 </p>
                 <h2
                   id="checkout-title"
-                  className="mt-1 text-2xl font-extrabold"
+                  className="text-xl font-extrabold sm:text-2xl"
                 >
                   {cartCustomer ? "Payment" : "Customer & payment"}
                 </h2>
               </div>
               <button
                 type="button"
+                className="checkout-close"
                 disabled={saving}
                 onClick={() => setOpen(false)}
                 aria-label="Close checkout"
               >
-                <X />
+                <X size={19} />
               </button>
-            </div>
-            <div className={`mt-6 grid gap-7 ${cartCustomer ? "" : "lg:grid-cols-[1.05fr_.95fr]"}`}>
-              {!cartCustomer && <section>
+            </header>
+            <div className={`min-h-0 flex-1 overflow-y-auto overscroll-contain ${cartCustomer ? "" : "lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)]"}`}>
+              {!cartCustomer && <section className="min-w-0 p-5 sm:p-6">
+                <h3 className="checkout-heading"><UserRound size={16} />Customer</h3>
                 {saleType !== "WHOLESALE" ? (
                   <div className="space-y-3">
                     <div className="grid gap-3 sm:grid-cols-2">
@@ -594,7 +615,7 @@ export default function SalesCheckoutHostV2() {
                         {results.map((customer) => (
                           <button type="button" key={customer._id} disabled={saving}
                             onClick={() => chooseExisting(customer)}
-                            className="flex w-full items-center justify-between gap-3 rounded-xl border border-[var(--line)] p-3 text-left hover:border-[var(--green)]">
+                            className="checkout-result justify-between">
                             <span><strong className="block text-sm">{customer.name}</strong>
                               <span className="text-xs text-[var(--muted)]">{customer.phone || "No phone"}</span></span>
                             <span className="text-xs font-bold text-[var(--green)]">Select</span>
@@ -636,7 +657,7 @@ export default function SalesCheckoutHostV2() {
                     <span className="grid size-10 place-items-center rounded-xl bg-white text-[var(--green)]">
                       <UserRound size={19} />
                     </span>
-                    <h3 className="mt-4 font-extrabold">Walk-in Customer</h3>
+                    <h3 className="mt-4 font-extrabold">Walk-in customer</h3>
                     <p className="mt-1 text-sm text-emerald-800">
                       Fast checkout without saving customer information.
                     </p>
@@ -646,7 +667,7 @@ export default function SalesCheckoutHostV2() {
                   <div className="mt-4">
                     {selected ? (
                       <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-5">
-                        <p className="flex items-center gap-2 text-xs font-extrabold uppercase text-emerald-700">
+                        <p className="flex items-center gap-2 text-[13px] font-semibold text-emerald-700">
                           <Check size={15} />
                           Customer selected
                         </p>
@@ -702,7 +723,7 @@ export default function SalesCheckoutHostV2() {
                       <>
                         <div className="relative">
                           <Search
-                            className="absolute left-3 top-3 text-[var(--muted)]"
+                            className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--muted)]"
                             size={18}
                           />
                           <input
@@ -735,7 +756,7 @@ export default function SalesCheckoutHostV2() {
                                 type="button"
                                 key={customer._id}
                                 onClick={() => chooseExisting(customer)}
-                                className="flex w-full items-center gap-3 rounded-xl border border-[var(--line)] p-3 text-left hover:border-[var(--green)]"
+                                className="checkout-result"
                               >
                                 <span className="grid size-10 shrink-0 place-items-center rounded-full bg-[var(--green-soft)] font-extrabold text-[var(--green)]">
                                   {customer.name.slice(0, 2).toUpperCase()}
@@ -764,7 +785,7 @@ export default function SalesCheckoutHostV2() {
                           </div>
                         )}
                         {!searching && searched && !results.length && (
-                          <div className="mt-4 rounded-xl border border-dashed p-5 text-center">
+                          <div className="mt-4 rounded-xl border border-dashed border-[var(--line-strong)] bg-[var(--panel-soft)] p-5 text-center">
                             <p className="font-extrabold">No customer found</p>
                             <button
                               type="button"
@@ -796,7 +817,8 @@ export default function SalesCheckoutHostV2() {
                     />
                   </label>
                 )}
-                <div className="mt-4 grid gap-3">
+                <h3 className="checkout-heading mt-7"><Truck size={16} />Fulfilment</h3>
+                <div className="grid gap-3">
                   <label><span className="label">Fulfilment</span><select className="field" value={fulfilment} onChange={e=>setFulfilment(e.target.value)}><option value="COUNTER">Counter sale</option><option value="DELIVERY">Delivery of goods</option></select></label>
                   {fulfilment==="DELIVERY"&&<><label><span className="label">Delivery address</span><textarea className="field" value={deliveryAddress} onChange={e=>setDeliveryAddress(e.target.value)} required/></label><label><span className="label">Delivery state</span><select className="field" value={deliveryStateCode} onChange={e=>setDeliveryStateCode(e.target.value)} required><option value="">Select state</option>{GST_STATES.map(([code,name])=><option key={code} value={code}>{name}</option>)}</select></label></>}
                 </div>
@@ -899,7 +921,7 @@ export default function SalesCheckoutHostV2() {
                     )}
                     {duplicate && (
                       <div className="rounded-xl border border-orange-200 bg-orange-50 p-4">
-                        <p className="text-xs font-extrabold uppercase text-orange-700">
+                        <p className="text-[13px] font-semibold text-orange-700">
                           Customer already exists
                         </p>
                         <strong className="mt-2 block">{duplicate.name}</strong>
@@ -927,122 +949,125 @@ export default function SalesCheckoutHostV2() {
                   </div>
                 )}
               </section>}
-              <section>
-                <div className="rounded-2xl bg-[#f4f7f3] p-5">
-                  <p className="label">Order summary</p>
-                  <div className="space-y-2 text-sm">
-                    <div className="flex justify-between">
-                      <span>Items</span>
-                      <strong>{cart.length}</strong>
-                    </div>
+              <section className={`checkout-pay min-w-0 p-5 sm:p-6 ${cartCustomer ? "" : "lg:border-l lg:border-[var(--line)]"}`}>
+                <div className="checkout-slip">
+                  <div className="flex items-baseline justify-between gap-3">
+                    <p className="text-sm font-semibold text-[var(--muted)]">Bill</p>
+                    <p className="text-sm text-[var(--muted)]">{cart.length} {cart.length === 1 ? "item" : "items"}</p>
+                  </div>
+                  <div className="mt-3 space-y-2 text-sm">
                     {wholesaleDiscountEnabled && cart.filter(item => item.saleMode !== "WHOLESALE" && Number(item.freeQuantity) > 0).map(item => (
                       <div key={item._id} className="flex justify-between gap-2 text-[var(--green)]"><span>{item.name} · Free</span><strong>{item.freeQuantity} {item.saleMode === "LOOSE" ? item.looseUnit || item.baseUnit : item.packageType}</strong></div>
                     ))}
-                    <div className="flex justify-between">
+                    <div className="checkout-row">
                       <span>Subtotal</span>
                       <strong>{money(subtotal)}</strong>
                     </div>
-                    {pricing.consultationFee > 0 && <div className="flex justify-between"><span>Consultation fee</span><strong>{money(pricing.consultationFee)}</strong></div>}
-                    {pricing.treatmentFee > 0 && <div className="flex justify-between"><span>Treatment fee</span><strong>{money(pricing.treatmentFee)}</strong></div>}
-                    {!cartCustomer && <label className="mt-3 flex items-center gap-2 text-sm font-bold">
+                    {pricing.consultationFee > 0 && <div className="checkout-row"><span>Consultation fee</span><strong>{money(pricing.consultationFee)}</strong></div>}
+                    {pricing.treatmentFee > 0 && <div className="checkout-row"><span>Treatment fee</span><strong>{money(pricing.treatmentFee)}</strong></div>}
+                    {!cartCustomer && <label className="flex cursor-pointer items-center gap-2 py-1 font-semibold">
                       <input type="checkbox" checked={wholesaleDiscountEnabled}
                         onChange={(event) => { setWholesaleDiscountEnabled(event.target.checked); setDiscountType("PERCENTAGE"); setDiscountValue(""); }} />
                       Wholesale
                     </label>}
                     {wholesaleDiscountEnabled && cart.map((item, index) => item.kind === "PRODUCT" && item.saleMode !== "WHOLESALE" ? (
-                      <label key={item._id || index} className="mt-2 flex items-center justify-between gap-3 text-sm">
-                        <span>{item.name} — Discount %</span>
-                        <input type="number" className="field !min-h-9 !w-24" min="0" max="100" step="0.01"
+                      <label key={item._id || index} className="flex items-center justify-between gap-3">
+                        <span className="min-w-0 truncate">{item.name} <span className="text-[var(--muted)]">discount %</span></span>
+                        <input type="number" className="field !min-h-9 !w-24 text-right" min="0" max="100" step="0.01"
                           aria-label={`Wholesale discount percentage for ${item.name}`} value={item.saleWholesaleDiscountPercent ?? ""} placeholder="0"
                           onChange={event => { const value = event.target.value; setCart(current => current.map((row, rowIndex) => rowIndex === index ? { ...row, saleWholesaleDiscountPercent: value } : row)); }} />
                       </label>
                     ) : null)}
-                    {wholesaleDiscountEnabled && discount > 0 && <div className="flex justify-between text-[var(--green)]"><span>Product discounts</span><strong>-{money(discount)}</strong></div>}
+                    {wholesaleDiscountEnabled && discount > 0 && <div className="checkout-row text-[var(--green)]"><span>Product discounts</span><strong>-{money(discount)}</strong></div>}
                     {settings?.roundOff?.enabled && (
-                      <div className="flex justify-between">
+                      <div className="checkout-row">
                         <span>Round off</span>
                         <strong>{money(roundOff)}</strong>
                       </div>
                     )}
-                    <div className="flex justify-between border-t border-dashed border-[var(--line)] pt-3 text-xl">
-                      <strong>Total</strong>
-                      <strong>{money(total)}</strong>
-                    </div>
-                  </div>
-                </div>
-                {showCheckoutGst && (
-                  <div className="mt-3 rounded-xl border border-[var(--line)] bg-white p-4 text-sm">
-                    {detailedGst ? (
-                      <>
-                        <div className="flex justify-between">
-                          <span>Taxable amount</span>
-                          <strong>{money(gstInvoice.taxableSubtotal)}</strong>
-                        </div>
-                        {gstInvoice.interstate ? (
-                          <div className="mt-2 flex justify-between">
-                            <span>IGST</span>
-                            <strong>{money(gstInvoice.igst)}</strong>
-                          </div>
-                        ) : (
+                    {showCheckoutGst && (
+                      <div className="space-y-2 border-t border-dashed border-[var(--line-strong)] pt-2 text-[13px] text-[var(--muted)]">
+                        {detailedGst ? (
                           <>
-                            <div className="mt-2 flex justify-between">
-                              <span>CGST</span>
-                              <strong>{money(gstInvoice.cgst)}</strong>
+                            <div className="checkout-row">
+                              <span>Taxable amount</span>
+                              <strong>{money(gstInvoice.taxableSubtotal)}</strong>
                             </div>
-                            <div className="mt-2 flex justify-between">
-                              <span>{gstInvoice.taxType==="CGST_UTGST"?"UTGST":"SGST"}</span>
-                              <strong>{money(gstInvoice.taxType==="CGST_UTGST"?gstInvoice.utgst:gstInvoice.sgst)}</strong>
-                            </div>
+                            {gstInvoice.interstate ? (
+                              <div className="checkout-row">
+                                <span>IGST</span>
+                                <strong>{money(gstInvoice.igst)}</strong>
+                              </div>
+                            ) : (
+                              <>
+                                <div className="checkout-row">
+                                  <span>CGST</span>
+                                  <strong>{money(gstInvoice.cgst)}</strong>
+                                </div>
+                                <div className="checkout-row">
+                                  <span>{gstInvoice.taxType==="CGST_UTGST"?"UTGST":"SGST"}</span>
+                                  <strong>{money(gstInvoice.taxType==="CGST_UTGST"?gstInvoice.utgst:gstInvoice.sgst)}</strong>
+                                </div>
+                              </>
+                            )}
                           </>
+                        ) : (
+                          <div className="checkout-row">
+                            <span>GST</span>
+                            <strong>{money(gstInvoice.tax)}</strong>
+                          </div>
                         )}
-                      </>
-                    ) : (
-                      <div className="flex justify-between">
-                        <span>GST</span>
-                        <strong>{money(gstInvoice.tax)}</strong>
+                        <p className="text-xs">
+                          {gstInvoice.taxType === "IGST"
+                            ? "Interstate, IGST."
+                            : "Intrastate, CGST + SGST."}{" "}
+                          Prices are GST{" "}
+                          {gstInvoice.priceMode === "INCLUSIVE"
+                            ? "inclusive"
+                            : "exclusive"}
+                          .
+                        </p>
                       </div>
                     )}
-                    <p className="mt-2 border-t border-dashed pt-2 text-xs text-[var(--muted)]">
-                      {gstInvoice.taxType === "IGST"
-                        ? "Interstate · IGST"
-                        : "Intrastate · CGST + SGST"}{" "}
-                      · Prices are GST{" "}
-                      {gstInvoice.priceMode === "INCLUSIVE"
-                        ? "inclusive"
-                        : "exclusive"}
-                      .
-                    </p>
                   </div>
-                )}
-                <p className="label mt-5">Payment method</p>
-                <div
-                  className={`grid ${saleType === "WHOLESALE" ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-3"} gap-2`}
-                >
-                  {paymentOptions.map(value => [value, {CASH:"Cash",UPI:"UPI",BANK:"Bank",CARD:"Card",SPLIT:"Split",CREDIT:"Credit"}[value]]).map(([value, label]) => (
-                    <button
-                      type="button"
-                      key={value}
-                      disabled={saving}
-                      onClick={() => setPayment(value)}
-                      className={`rounded-xl border px-2 py-3 text-sm font-extrabold ${payment === value ? "border-[var(--green)] bg-[var(--green-soft)] text-[var(--green)]" : "border-[var(--line)]"}`}
-                    >
-                      {label}
-                    </button>
-                  ))}
+                  <div className="checkout-total">
+                    <span>Total</span>
+                    <strong>{money(total)}</strong>
+                  </div>
+                </div>
+                <p className="label mt-6">Payment method</p>
+                <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${paymentOptions.length <= 4 ? paymentOptions.length : 3}, minmax(0, 1fr))` }} role="group" aria-label="Payment method">
+                  {paymentOptions.map(value => {
+                    const [label, Icon] = PAYMENT_META[value] || [value, WalletCards];
+                    return (
+                      <button
+                        type="button"
+                        key={value}
+                        disabled={saving}
+                        aria-pressed={payment === value}
+                        onClick={() => setPayment(value)}
+                        className="checkout-pay-tile"
+                      >
+                        <Icon size={19} aria-hidden="true" />
+                        {label}
+                      </button>
+                    );
+                  })}
                 </div>
                 {payment === "CASH" && (
-                  <div className="mt-4 rounded-xl border border-[var(--line)] p-4">
-                    <div className="flex justify-between">
-                      <span className="text-sm text-[var(--muted)]">
+                  <div className="checkout-panel">
+                    <div className="checkout-row text-sm">
+                      <span className="text-[var(--muted)]">
                         {editingSale ? "Revised total" : "Amount due"}
                       </span>
                       <strong>{money(total)}</strong>
                     </div>
-                    <label className="mt-4 block">
+                    <label className="mt-3 block">
                       <span className="label">{editingSale ? "Total cash recorded (including already paid)" : "Cash received"}</span>
                       <input
-                        className="field text-lg font-extrabold"
+                        className="field checkout-cash-input"
                         type="number"
+                        inputMode="decimal"
                         min={total}
                         step=".01"
                         value={cashReceived}
@@ -1052,11 +1077,24 @@ export default function SalesCheckoutHostV2() {
                         placeholder="₹ 0"
                       />
                     </label>
-                    <div className="mt-3 flex justify-between text-lg">
-                      <strong>Change</strong>
-                      <strong className="text-[var(--red)]">
-                        {change > 0 ? `-${money(change)}` : money(0)}
-                      </strong>
+                    {!editingSale && cashSuggestions.length > 0 && (
+                      <div className="mt-2 flex flex-wrap gap-1.5" aria-label="Quick cash amounts">
+                        {cashSuggestions.map((value, index) => (
+                          <button
+                            type="button"
+                            key={value}
+                            className="checkout-chip"
+                            aria-pressed={Number(cashReceived) === value}
+                            onClick={() => setCashReceived(String(value))}
+                          >
+                            {index === 0 ? "Exact" : money(value)}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                    <div className={`checkout-change ${cashReceived !== "" && change < 0 ? "checkout-change-short" : ""}`} aria-live="polite">
+                      <span>{cashReceived !== "" && change < 0 ? "Short by" : "Change to return"}</span>
+                      <strong>{money(Math.abs(change < 0 && cashReceived !== "" ? change : Math.max(change, 0)))}</strong>
                     </div>
                     {cashReceived !== "" && change < 0 && (
                       <p className="mt-2 text-xs font-bold text-[var(--red)]">
@@ -1066,12 +1104,12 @@ export default function SalesCheckoutHostV2() {
                   </div>
                 )}
                 {["UPI", "BANK", "CARD"].includes(payment) && (
-                  <div className="mt-4 rounded-xl border p-4">
-                    <div className="flex justify-between">
-                      <span>{payment} amount</span>
+                  <div className="checkout-panel">
+                    <div className="checkout-row text-sm">
+                      <span className="text-[var(--muted)]">{PAYMENT_META[payment]?.[0] || payment} amount</span>
                       <strong>{money(total)}</strong>
                     </div>
-                    <label className="mt-4 block">
+                    <label className="mt-3 block">
                       <span className="label">
                         Transaction / reference ID ({referenceRequired ? "required" : "optional"})
                       </span>
@@ -1085,17 +1123,18 @@ export default function SalesCheckoutHostV2() {
                   </div>
                 )}
                 {payment === "SPLIT" && (
-                  <div className="mt-4 rounded-xl border p-4">
-                    <div className="flex justify-between">
-                      <span>Total</span>
+                  <div className="checkout-panel">
+                    <div className="checkout-row text-sm">
+                      <span className="text-[var(--muted)]">Total</span>
                       <strong>{money(total)}</strong>
                     </div>
-                    <div className="mt-4 grid grid-cols-2 gap-3">
+                    <div className="mt-3 grid grid-cols-2 gap-3">
                       <label>
                         <span className="label">Cash</span>
                         <input
                           className="field"
                           type="number"
+                          inputMode="decimal"
                           min="0"
                           step=".01"
                           value={splitCash}
@@ -1107,6 +1146,7 @@ export default function SalesCheckoutHostV2() {
                         <input
                           className="field"
                           type="number"
+                          inputMode="decimal"
                           min="0"
                           step=".01"
                           value={splitUpi}
@@ -1123,31 +1163,23 @@ export default function SalesCheckoutHostV2() {
                         onChange={(event) => setReference(event.target.value)}
                       />
                     </label>
-                    <div className="mt-4 flex justify-between border-t border-dashed pt-3">
-                      <strong>Remaining</strong>
-                      <strong
-                        className={
-                          Math.abs(splitRemaining) < 0.01
-                            ? "text-[var(--green)]"
-                            : "text-[var(--red)]"
-                        }
-                      >
-                        {money(splitRemaining)}
-                      </strong>
+                    <div className={`checkout-change ${Math.abs(splitRemaining) < 0.01 ? "" : "checkout-change-short"}`}>
+                      <span>Remaining</span>
+                      <strong>{money(splitRemaining)}</strong>
                     </div>
                   </div>
                 )}
                 {payment === "CREDIT" && (
-                  <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-4">
-                    <div className="flex justify-between">
+                  <div className="checkout-panel !border-amber-200 !bg-amber-50">
+                    <div className="checkout-row text-sm">
                       <span>Invoice on credit</span>
                       <strong>{money(total)}</strong>
                     </div>
-                    <div className="mt-2 flex justify-between text-sm">
+                    <div className="checkout-row mt-2 text-sm">
                       <span>Available before sale</span>
                       <strong>{money(availableCredit)}</strong>
                     </div>
-                    <div className="mt-3 flex justify-between border-t border-dashed border-amber-300 pt-3">
+                    <div className="checkout-row mt-3 border-t border-dashed border-amber-300 pt-3">
                       <strong>Outstanding after sale</strong>
                       <strong>{money(outstandingAmount + total)}</strong>
                     </div>
@@ -1162,29 +1194,35 @@ export default function SalesCheckoutHostV2() {
                     )}
                   </div>
                 )}
-                {editingSale && <div className="mt-4 rounded-xl border border-[var(--line)] p-3 text-sm">
+                {editingSale && <div className="checkout-panel text-sm">
                   <p className="font-bold">Already paid: {money(editingSale.amountPaid || editingSale.total)}</p>
                   <p className="mt-1">{total >= Number(editingSale.amountPaid || editingSale.total) ? "Additional amount to collect" : "Amount to refund"}: {money(Math.abs(total - Number(editingSale.amountPaid || editingSale.total)))}</p>
                   <p className="mt-2 text-xs text-[var(--muted)]">Record the full revised payment breakdown, including the amount already paid.</p>
                 </div>}
-                <button
-                  disabled={saving || !paymentValid}
-                  className="btn btn-primary mt-5 min-h-12 w-full"
-                >
-                  {saving ? (
-                    <LoadingShimmer className="loading-shimmer-icon" size={18} />
-                  ) : (
-                    <WalletCards size={18} />
-                  )}{" "}
-                  {saving
-                    ? "Processing payment…"
-                    : editingSale ? `Save changes · ${money(total)}`
-                    : payment === "CREDIT"
-                      ? `Complete ${money(total)} credit sale`
-                      : `Complete ${money(total)} payment`}
-                </button>
               </section>
             </div>
+            <footer className="checkout-footer">
+              <div className="min-w-0">
+                <p className="text-xs font-semibold text-[var(--muted)]">{payment === "CREDIT" ? "On credit" : editingSale ? "Revised total" : "Amount due"}</p>
+                <p className="truncate text-xl font-extrabold tabular-nums">{money(total)}</p>
+              </div>
+              <button
+                disabled={saving || !paymentValid}
+                className="btn btn-primary min-h-12 flex-1 text-base sm:flex-none sm:min-w-64"
+              >
+                {saving ? (
+                  <LoadingShimmer className="loading-shimmer-icon" size={18} />
+                ) : (
+                  <WalletCards size={18} />
+                )}{" "}
+                {saving
+                  ? "Processing payment…"
+                  : editingSale ? `Save changes · ${money(total)}`
+                  : payment === "CREDIT"
+                    ? `Complete ${money(total)} credit sale`
+                    : `Complete ${money(total)} payment`}
+              </button>
+            </footer>
             </fieldset>
           </form>
         </div>

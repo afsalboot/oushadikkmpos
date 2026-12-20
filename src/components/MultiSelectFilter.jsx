@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
-import { Check, ChevronDown, ChevronUp } from "lucide-react";
+import { Check, ChevronDown, Search } from "lucide-react";
 
 export default function MultiSelectFilter({
   label,
@@ -19,9 +19,9 @@ export default function MultiSelectFilter({
   const [search, setSearch] = useState("");
   const matchingOptions = options.filter(option => !searchable || String(typeof option === "object" ? option.label : option).toLowerCase().includes(search.trim().toLowerCase()));
   const selected = new Set(values.map(String));
-  const displayLabel = values.length
-    ? `${label} (${values.length})`
-    : placeholder;
+  const displayLabel = values.length === 1
+    ? String((options.find(option => String(typeof option === "object" ? option.value : option) === String(values[0])) ?? values[0])?.label ?? values[0])
+    : values.length ? label : placeholder;
 
   function toggle(value) {
     const normalized = String(value);
@@ -41,12 +41,9 @@ export default function MultiSelectFilter({
           aria-label={label}
           aria-expanded={open}
         >
-          <span className="min-w-0 flex-1 truncate">{displayLabel}</span>
-          {open ? (
-            <ChevronUp className="shrink-0" size={17} />
-          ) : (
-            <ChevronDown className="shrink-0" size={17} />
-          )}
+          <span className={`min-w-0 flex-1 truncate ${values.length ? "" : "text-[var(--muted)]"}`}>{displayLabel}</span>
+          {values.length > 1 && <span className="msf-count">{values.length}</span>}
+          <ChevronDown className={`shrink-0 text-[var(--muted)] transition-transform ${open ? "rotate-180 !text-[var(--green)]" : ""}`} size={17} />
         </button>
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
@@ -55,17 +52,19 @@ export default function MultiSelectFilter({
           sideOffset={6}
           collisionPadding={8}
           avoidCollisions
-          className="z-[120] max-h-[var(--radix-dropdown-menu-content-available-height)] min-w-[var(--radix-dropdown-menu-trigger-width)] overflow-y-auto rounded-xl border border-[var(--line)] bg-white p-2 shadow-xl"
+          className="msf-menu z-[120] max-h-[min(420px,var(--radix-dropdown-menu-content-available-height))] min-w-[max(14rem,var(--radix-dropdown-menu-trigger-width))] max-w-[calc(100vw-1.5rem)] overflow-y-auto"
         >
-          {searchable && <div className="sticky top-0 z-10 bg-white pb-2"><input className="field !min-h-9" aria-label={`Search ${label.toLowerCase()}`} placeholder={`Search ${label.toLowerCase()}…`} value={search} onChange={event => setSearch(event.target.value)} onKeyDown={event => { if (!["Escape", "Tab"].includes(event.key)) event.stopPropagation(); }} /></div>}
+          {searchable && <div className="msf-search"><Search size={16} aria-hidden="true" /><input aria-label={`Search ${label.toLowerCase()}`} placeholder={`Search ${label.toLowerCase()}`} value={search} onChange={event => setSearch(event.target.value)} onKeyDown={event => { if (!["Escape", "Tab"].includes(event.key)) event.stopPropagation(); }} /></div>}
           <DropdownMenu.Item
-            className="cursor-pointer select-none rounded-lg px-3 py-2 text-sm font-bold outline-none hover:bg-slate-50 focus:bg-slate-50"
+            className="msf-item is-all"
+            data-checked={values.length === 0}
             onSelect={() => {
               onChange([]);
               setOpen(false);
             }}
           >
-            {clearLabel || `All ${label.toLowerCase()}`}
+            <span className="msf-box" aria-hidden="true">{values.length === 0 && <Check size={12} strokeWidth={3} />}</span>
+            <span className="min-w-0 flex-1 truncate">{clearLabel || `All ${label.toLowerCase()}`}</span>
           </DropdownMenu.Item>
           {matchingOptions.map((option) => {
             const value = typeof option === "object" ? option.value : option;
@@ -77,16 +76,16 @@ export default function MultiSelectFilter({
                 checked={selected.has(String(value))}
                 onCheckedChange={() => toggle(value)}
                 onSelect={(event) => event.preventDefault()}
-                className="relative cursor-pointer select-none rounded-lg py-2 pl-3 pr-9 text-sm font-bold outline-none hover:bg-slate-50 focus:bg-slate-50 data-[state=checked]:bg-[var(--green-soft)] data-[state=checked]:text-[var(--green)]"
+                className="msf-item"
               >
-                {optionLabel}
-                <DropdownMenu.ItemIndicator className="absolute right-3 top-1/2 -translate-y-1/2">
-                  <Check size={15} />
-                </DropdownMenu.ItemIndicator>
+                <span className="msf-box" aria-hidden="true">
+                  <DropdownMenu.ItemIndicator><Check size={12} strokeWidth={3} /></DropdownMenu.ItemIndicator>
+                </span>
+                <span className="min-w-0 flex-1 truncate">{optionLabel}</span>
               </DropdownMenu.CheckboxItem>
             );
           })}
-          {searchable && matchingOptions.length === 0 && <p className="px-3 py-2 text-sm text-[var(--muted)]">No matching brands.</p>}
+          {searchable && matchingOptions.length === 0 && <p className="px-3 py-4 text-center text-sm text-[var(--muted)]">No match for “{search.trim()}”</p>}
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>

@@ -6,36 +6,54 @@ import { resourceFetch } from "@/lib/resource-fetch";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Bell,
+  BellOff,
   Check,
   CheckCheck,
+  ChevronRight,
   CircleAlert,
   Clock3,
   PackageSearch,
   ReceiptText,
   Trash2,
+  X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useConfirm } from "@/components/ConfirmDialog";
 
-const iconFor = {
-  LOW_STOCK: PackageSearch,
-  EXPIRY: Clock3,
-  EXPIRED: CircleAlert,
-  PURCHASE_DUE: ReceiptText,
+// What each alert type looks like and what tapping it leads to.
+const TYPES = {
+  EXPIRED: { label: "Expired", icon: CircleAlert, tone: "is-red", action: "Remove from shelf" },
+  EXPIRY: { label: "Expiring soon", icon: Clock3, tone: "is-amber", action: "Check batch" },
+  LOW_STOCK: { label: "Low stock", icon: PackageSearch, tone: "", action: "Reorder" },
+  PURCHASE_DUE: { label: "Supplier dues", icon: ReceiptText, tone: "is-blue", action: "Pay supplier" },
 };
-const dateTime = (value) =>
-  value
-    ? new Intl.DateTimeFormat("en-IN", {
-        dateStyle: "medium",
-        timeStyle: "short",
-      }).format(new Date(value))
-    : "Active now";
+const fallbackType = { label: "Other", icon: Bell, tone: "", action: "Open" };
+
+const fullDate = (value) =>
+  new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short" }).format(
+    new Date(value),
+  );
+function relative(value, now) {
+  if (!value) return "Now";
+  const minutes = Math.round((now - new Date(value).getTime()) / 60000);
+  if (minutes < 1) return "Just now";
+  if (minutes < 60) return `${minutes}m ago`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return `${hours}h ago`;
+  const days = Math.round(hours / 24);
+  if (days < 7) return `${days}d ago`;
+  return new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short" }).format(
+    new Date(value),
+  );
+}
 
 export default function NotificationsWorkspace() {
   const confirmAction = useConfirm();
   const [data, setData] = useState({ count: 0, unreadCount: 0, items: [] });
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState("");
+  const [filter, setFilter] = useState("all");
+  const [now, setNow] = useState(() => Date.now());
   const requestVersion = useRef(0);
   const load = useCallback(async () => {
     const version = ++requestVersion.current;
@@ -44,7 +62,10 @@ export default function NotificationsWorkspace() {
       const result = await response.json();
       if (!response.ok)
         throw new Error(result.error || "Unable to load notifications");
-      if (version === requestVersion.current) setData(result.data);
+      if (version === requestVersion.current) {
+        setData(result.data);
+        setNow(Date.now());
+      }
     } catch (error) {
       if (version === requestVersion.current) toast.error(error.message);
     } finally {
@@ -89,54 +110,71 @@ export default function NotificationsWorkspace() {
     }
   }
 
+  // Opening an alert counts as reading it; the request finishes in the background.
+  function markReadOnOpen(item) {
+    if (item.read) return;
+    resourceFetch("/api/notifications", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: item.id }),
+      keepalive: true,
+    })
+      .then(() => window.dispatchEvent(new Event("oushadi-notifications-changed")))
+      .catch(() => {});
+  }
+
   const markAllRead = () =>
-    change(
-      "PATCH",
-      { all: true },
-      "read-all",
-      "All notifications marked as read.",
-    );
+    change("PATCH", { all: true }, "read-all", "All caught up.");
   const clearAll = async () => {
     if (
       await confirmAction({
-        title: "Clear all notifications?",
+        title: "Dismiss all notifications?",
         description:
-          "This will remove all current notifications. New alerts will continue to appear automatically.",
-        confirmText: "Clear all",
+          "They disappear from this list. If the problem is still there later, for example stock is still low, the alert comes back.",
+        confirmText: "Dismiss all",
         cancelText: "Cancel",
         variant: "warning",
       })
     )
-      change("DELETE", { all: true }, "clear-all", "Notifications cleared.");
+      change("DELETE", { all: true }, "clear-all", "Notifications dismissed.");
   };
+
+  const typeCounts = data.items.reduce((counts, item) => {
+    counts[item.type] = (counts[item.type] || 0) + 1;
+    return counts;
+  }, {});
+  const filters = [
+    ["all", "All", data.count],
+    ["unread", "Unread", data.unreadCount],
+    ...Object.keys(TYPES)
+      .filter((type) => typeCounts[type])
+      .map((type) => [type, TYPES[type].label, typeCounts[type]]),
+  ];
+  const activeFilter = filters.some(([value]) => value === filter) ? filter : "all";
+  const visible = data.items.filter((item) =>
+    activeFilter === "all"
+      ? true
+      : activeFilter === "unread"
+        ? !item.read
+        : item.type === activeFilter,
+  );
 
   return (
     <div>
-      <header className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p className="text-xs font-extrabold uppercase tracking-[.18em] text-[var(--green)]">
-            Activity centre
-          </p>
-          <h1 className="mt-2 text-3xl font-extrabold">Notifications</h1>
-          <p className="mt-2 text-sm text-[var(--muted)]">
-            Stock, expiry and supplier-payment alerts update automatically.
+      <header className="mb-5 flex flex-wrap items-end justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-3xl font-extrabold tracking-tight">Notifications</h1>
+          <p className="mt-1.5 max-w-2xl text-sm leading-6 text-[var(--muted)]">
+            {loading
+              ? "Checking stock, expiry and supplier dues\u2026"
+              : data.unreadCount
+                ? `${data.unreadCount} new ${data.unreadCount === 1 ? "alert needs" : "alerts need"} your attention.`
+                : "Nothing new. Alerts appear here on their own."}
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex w-full gap-2 sm:w-auto">
           <button
-            className="btn"
-            disabled={!data.unreadCount || Boolean(busy)}
-            onClick={markAllRead}
-          >
-            {busy === "read-all" ? (
-              <LoadingShimmer className="loading-shimmer-icon" size={16} />
-            ) : (
-              <CheckCheck size={16} />
-            )}
-            Mark all as read
-          </button>
-          <button
-            className="btn btn-danger"
+            className="btn max-sm:!flex-[1_1_0%]"
             disabled={!data.count || Boolean(busy)}
             onClick={clearAll}
           >
@@ -145,123 +183,140 @@ export default function NotificationsWorkspace() {
             ) : (
               <Trash2 size={16} />
             )}
-            Clear all
+            Dismiss all
+          </button>
+          <button
+            className="btn btn-primary max-sm:!flex-[1_1_0%]"
+            disabled={!data.unreadCount || Boolean(busy)}
+            onClick={markAllRead}
+          >
+            {busy === "read-all" ? (
+              <LoadingShimmer className="loading-shimmer-icon" size={16} />
+            ) : (
+              <CheckCheck size={16} />
+            )}
+            Mark all read
           </button>
         </div>
       </header>
-      <section className="mb-5 grid grid-cols-2 gap-3 sm:max-w-lg">
-        <article className="card p-4">
-          <p className="text-sm font-bold text-[var(--muted)]">
-            Active notifications
-          </p>
-          <strong className="mt-2 block text-3xl">
-            {loading ? "—" : data.count}
-          </strong>
-        </article>
-        <article className="card p-4">
-          <p className="text-sm font-bold text-[var(--muted)]">Unread</p>
-          <strong className="mt-2 block text-3xl text-[var(--green)]">
-            {loading ? "—" : data.unreadCount}
-          </strong>
-        </article>
-      </section>
+
+      {!loading && data.count > 0 && (
+        <div className="chip-row mb-4 flex gap-2" role="group" aria-label="Show">
+          {filters.map(([value, label, count]) => (
+            <button
+              type="button"
+              className="sales-filter-chip"
+              aria-pressed={activeFilter === value}
+              onClick={() => setFilter(value)}
+              key={value}
+            >
+              {label}
+              <span className="notif-chip-count">{count}</span>
+            </button>
+          ))}
+        </div>
+      )}
+
       {loading ? (
-        <section className="card space-y-3 p-5">
+        <section className="space-y-2.5">
           {Array.from({ length: 4 }, (_, index) => (
-            <div
-              className="h-20 loading-shimmer rounded-xl bg-slate-100"
-              key={index}
-            />
+            <div className="h-20 loading-shimmer rounded-2xl bg-slate-100" key={index} />
           ))}
         </section>
-      ) : data.items.length ? (
-        <section className="card divide-y divide-[var(--line)] overflow-hidden">
-          {data.items.map((item) => {
-            const Icon = iconFor[item.type] || Bell;
+      ) : visible.length ? (
+        <ul className="space-y-2.5">
+          {visible.map((item) => {
+            const type = TYPES[item.type] || fallbackType;
+            const Icon = type.icon;
             return (
-              <article
-                className={`flex flex-col gap-4 p-4 sm:flex-row sm:items-center ${item.read ? "bg-white" : "bg-emerald-50/45"}`}
+              <li
+                className={`notif-card ${item.read ? "" : "is-unread"}`}
                 key={item.id}
               >
-                <span
-                  className={`grid size-11 shrink-0 place-items-center rounded-xl ${item.type === "EXPIRED" ? "bg-red-50 text-red-600" : item.type === "EXPIRY" ? "bg-amber-50 text-amber-700" : "bg-[var(--green-soft)] text-[var(--green)]"}`}
-                >
+                <span className={`consult-kpi-icon ${type.tone}`}>
                   <Icon size={19} />
                 </span>
                 <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2">
-                    <strong>{item.title}</strong>
-                    {!item.read && (
-                      <span
-                        className="size-2 rounded-full bg-[var(--green)]"
-                        aria-label="Unread"
-                      />
-                    )}
-                  </div>
-                  <p className="mt-1 text-sm text-[var(--muted)]">
-                    {item.detail}
-                  </p>
-                  <p className="mt-1 text-xs text-[var(--muted)]">
-                    {dateTime(item.createdAt)}
-                  </p>
-                </div>
-                <div className="flex shrink-0 flex-wrap gap-2">
-                  {!item.read && (
-                    <button
-                      className="btn !min-h-9"
-                      disabled={Boolean(busy)}
-                      onClick={() =>
-                        change("PATCH", { id: item.id }, `read-${item.id}`)
-                      }
+                  <div className="flex items-start justify-between gap-3">
+                    <Link
+                      href={item.href || "/dashboard"}
+                      className="notif-link"
+                      onClick={() => markReadOnOpen(item)}
                     >
-                      {busy === `read-${item.id}` ? (
-                        <LoadingShimmer
-                          className="loading-shimmer-icon"
-                          size={15}
-                        />
-                      ) : (
-                        <Check size={15} />
+                      {!item.read && <span className="sr-only">New: </span>}
+                      {item.title}
+                    </Link>
+                    <time
+                      className="shrink-0 pt-0.5 text-xs text-[var(--muted)]"
+                      dateTime={item.createdAt || undefined}
+                      title={item.createdAt ? fullDate(item.createdAt) : undefined}
+                    >
+                      {relative(item.createdAt, now)}
+                    </time>
+                  </div>
+                  <p className="mt-0.5 text-sm text-[var(--muted)]">{item.detail}</p>
+                  <div className="mt-2 flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1 text-[13px] font-bold text-[var(--green)]">
+                      {type.action}
+                      <ChevronRight size={15} />
+                    </span>
+                    <span className="notif-actions">
+                      {!item.read && (
+                        <button
+                          type="button"
+                          className="recent-icon-btn"
+                          disabled={Boolean(busy)}
+                          title="Mark as read"
+                          aria-label={`Mark read: ${item.title}`}
+                          onClick={() => change("PATCH", { id: item.id }, `read-${item.id}`)}
+                        >
+                          {busy === `read-${item.id}` ? (
+                            <LoadingShimmer className="loading-shimmer-icon" size={15} />
+                          ) : (
+                            <Check size={16} />
+                          )}
+                        </button>
                       )}
-                      Mark read
-                    </button>
-                  )}
-                  <Link className="btn !min-h-9" href={item.href}>
-                    View
-                  </Link>
-                  <button
-                    className="btn !min-h-9 !px-3"
-                    disabled={Boolean(busy)}
-                    aria-label={`Clear ${item.title}`}
-                    onClick={() =>
-                      change("DELETE", { id: item.id }, `clear-${item.id}`)
-                    }
-                  >
-                    {busy === `clear-${item.id}` ? (
-                      <LoadingShimmer
-                        className="loading-shimmer-icon"
-                        size={15}
-                      />
-                    ) : (
-                      <Trash2 size={15} />
-                    )}
-                  </button>
+                      <button
+                        type="button"
+                        className="recent-icon-btn"
+                        disabled={Boolean(busy)}
+                        title="Dismiss"
+                        aria-label={`Dismiss: ${item.title}`}
+                        onClick={() => change("DELETE", { id: item.id }, `clear-${item.id}`)}
+                      >
+                        {busy === `clear-${item.id}` ? (
+                          <LoadingShimmer className="loading-shimmer-icon" size={15} />
+                        ) : (
+                          <X size={16} />
+                        )}
+                      </button>
+                    </span>
+                  </div>
                 </div>
-              </article>
+              </li>
             );
           })}
-        </section>
+        </ul>
       ) : (
         <section className="card grid min-h-72 place-items-center p-8 text-center">
           <div>
             <span className="mx-auto grid size-14 place-items-center rounded-2xl bg-[var(--green-soft)] text-[var(--green)]">
-              <Bell size={25} />
+              {data.count ? <CheckCheck size={25} /> : <BellOff size={25} />}
             </span>
             <h2 className="mt-4 text-lg font-extrabold">
-              You’re all caught up
+              {data.count ? "Nothing here" : "You\u2019re all caught up"}
             </h2>
-            <p className="mt-2 text-sm text-[var(--muted)]">
-              New operational alerts will appear here automatically.
+            <p className="mx-auto mt-2 max-w-sm text-sm text-[var(--muted)]">
+              {data.count
+                ? "No alerts match this filter."
+                : "Low stock, expiring batches and unpaid supplier bills will show up here."}
             </p>
+            {data.count > 0 && (
+              <button type="button" className="btn mt-4" onClick={() => setFilter("all")}>
+                Show all alerts
+              </button>
+            )}
           </div>
         </section>
       )}

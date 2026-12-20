@@ -10,6 +10,14 @@ import {
 } from "@/lib/notification-sound";
 
 const SOUND_SEEN_KEY = "oushadi-notification-sound-seen-v2";
+const COUNT_EVENT = "oushadi-notification-count";
+// Last unread count, shared with the phone top-bar bell so only one bell polls.
+let lastCount = 0;
+function publishCount(count) {
+  lastCount = count;
+  window.dispatchEvent(new CustomEvent(COUNT_EVENT, { detail: count }));
+}
+const badgeText = (count) => (count > 99 ? "99+" : String(count));
 
 function getSeenNotificationIds() {
   try {
@@ -60,6 +68,7 @@ export default function NotificationBell({ enabled = true, onNavigate }) {
         );
         const nextCount = Number(result.data?.unreadCount || 0);
         setCount((current) => (current === nextCount ? current : nextCount));
+        publishCount(nextCount);
         if (newUnreadIds.length) {
           if (
             !soundUnlocked.current &&
@@ -104,18 +113,43 @@ export default function NotificationBell({ enabled = true, onNavigate }) {
     <Link
       href="/notifications"
       onClick={onNavigate}
-      className="mb-2 flex w-full items-center gap-3 rounded-xl px-2 py-2.5 text-sm font-bold text-emerald-50/80 transition hover:bg-white/10 hover:text-white"
+      className="app-nav-link mb-2"
     >
-      <span className="relative grid size-9 shrink-0 place-items-center rounded-xl bg-white/10">
+      <span className="relative grid shrink-0 place-items-center">
         <Bell size={18} />
         {count > 0 && (
-          <span className="absolute -right-1.5 -top-1.5 grid min-h-5 min-w-5 place-items-center rounded-full bg-red-500 px-1 text-[10px] font-extrabold leading-none text-white ring-2 ring-[#173d29]">
-            {count > 99 ? "99+" : count}
+          <span className="absolute -right-1.5 -top-1.5 grid min-h-5 min-w-5 place-items-center rounded-full bg-red-500 px-1 text-[10px] font-extrabold leading-none text-white ring-2 ring-[var(--neem)]">
+            {badgeText(count)}
           </span>
         )}
       </span>
       <span className="flex-1 text-left">Notifications</span>
-      <ChevronRight size={15} />
+      {count > 0 ? (
+        <span className="text-xs font-semibold text-white/60">{count} new</span>
+      ) : (
+        <ChevronRight size={15} className="opacity-50" />
+      )}
+    </Link>
+  );
+}
+
+/** Bell for the phone top bar. Shows the count the sidebar bell already fetched. */
+export function NotificationTopbarButton({ active = false }) {
+  const [count, setCount] = useState(lastCount);
+  useEffect(() => {
+    const update = (event) => setCount(Number(event.detail) || 0);
+    window.addEventListener(COUNT_EVENT, update);
+    return () => window.removeEventListener(COUNT_EVENT, update);
+  }, []);
+  return (
+    <Link
+      href="/notifications"
+      className={`app-icon-btn relative ${active ? "is-active" : ""}`}
+      aria-label={count ? `Notifications, ${count} new` : "Notifications"}
+      aria-current={active ? "page" : undefined}
+    >
+      <Bell size={19} />
+      {count > 0 && <span className="notif-badge">{badgeText(count)}</span>}
     </Link>
   );
 }

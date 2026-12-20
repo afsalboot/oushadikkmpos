@@ -101,13 +101,22 @@ async function api(url, options) {
 }
 
 function Modal({ children, onClose, wide = false }) {
+  useEffect(() => {
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = previous;
+    };
+  }, []);
   return (
     <div
-      className="fixed inset-0 z-[80] grid place-items-center bg-black/45 p-3 sm:p-5"
+      className="product-modal fixed inset-0 z-[80] grid place-items-center bg-black/45 p-3 sm:p-5"
       onMouseDown={(event) => event.target === event.currentTarget && onClose()}
     >
       <section
-        className={`card relative max-h-[94dvh] w-full ${wide ? "max-w-5xl" : "max-w-2xl"} overflow-y-auto p-5 sm:p-7`}
+        role="dialog"
+        aria-modal="true"
+        className={`card relative max-h-[94dvh] w-full ${wide ? "max-w-5xl" : "max-w-2xl"} overflow-y-auto overscroll-contain p-5 sm:p-7`}
       >
         {children}
       </section>
@@ -116,12 +125,27 @@ function Modal({ children, onClose, wide = false }) {
 }
 
 function Drawer({ children, onClose }) {
+  useEffect(() => {
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const escape = (event) => event.key === "Escape" && onClose();
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.body.style.overflow = previous;
+      document.removeEventListener("keydown", escape);
+    };
+  }, [onClose]);
   return (
     <div
       className="fixed inset-0 z-[75] bg-black/35"
       onMouseDown={(event) => event.target === event.currentTarget && onClose()}
     >
-      <aside className="absolute inset-y-0 right-0 w-full max-w-xl overflow-y-auto bg-white p-5 shadow-2xl sm:p-7">
+      <aside
+        role="dialog"
+        aria-modal="true"
+        aria-label="Product details"
+        className="product-drawer absolute inset-y-0 right-0 w-full max-w-xl overflow-y-auto overscroll-contain bg-white p-5 shadow-2xl sm:p-7"
+      >
         {children}
       </aside>
     </div>
@@ -130,20 +154,24 @@ function Drawer({ children, onClose }) {
 
 function Pill({ children, tone = "green" }) {
   const tones = {
-    green: "bg-emerald-50 text-emerald-800",
-    amber: "bg-amber-50 text-amber-800",
-    red: "bg-red-50 text-red-700",
-    gray: "bg-zinc-100 text-zinc-600",
-    blue: "bg-blue-50 text-blue-700",
+    green: "is-green",
+    amber: "is-amber",
+    red: "is-red",
+    gray: "",
+    blue: "is-blue",
   };
-  return (
-    <span
-      className={`inline-flex items-center rounded-full px-2 py-1 text-[11px] font-extrabold ${tones[tone]}`}
-    >
-      {children}
-    </span>
-  );
+  return <span className={`recent-badge ${tones[tone] ?? ""}`}>{children}</span>;
 }
+
+const STEP_SHORT_NAMES = {
+  "Basic Information": "Basics",
+  "Package & Stock Measurement": "Package",
+  "How Can This Product Be Sold?": "Selling",
+  Pricing: "Pricing",
+  "GST & Tax": "GST",
+  "Current Stock & Low Stock Alert": "Stock",
+  "Batch & Expiry": "Batches",
+};
 
 function Section({
   title,
@@ -153,21 +181,78 @@ function Section({
   hidden = false,
 }) {
   if (hidden) return null;
+  const step = typeof title === "string" ? /^(\d+)\.\s*(.+)$/.exec(title) : null;
   return (
     <section
       ref={sectionRef}
-      className="scroll-mt-24 rounded-2xl border border-[var(--line)] p-4 sm:p-5"
+      data-step={step ? step[2] : undefined}
+      className="product-section scroll-mt-28 rounded-2xl border border-[var(--line)] p-4 sm:p-5"
     >
-      <div className="mb-4">
-        <h3 className="text-sm font-extrabold uppercase tracking-wide">
-          {title}
-        </h3>
-        {subtitle && (
-          <p className="mt-1 text-xs text-[var(--muted)]">{subtitle}</p>
+      <div className="mb-4 flex items-start gap-3">
+        {step && (
+          <span className="product-step-num" aria-hidden="true">
+            {step[1]}
+          </span>
         )}
+        <div className="min-w-0">
+          <h3 className="text-base font-extrabold">{step ? step[2] : title}</h3>
+          {subtitle && (
+            <p className="mt-0.5 text-sm text-[var(--muted)]">{subtitle}</p>
+          )}
+        </div>
       </div>
       {children}
     </section>
+  );
+}
+
+function StepNav({ formRef }) {
+  const [steps, setSteps] = useState([]);
+  const [active, setActive] = useState("");
+  useEffect(() => {
+    const root = formRef.current;
+    if (!root) return;
+    const scroller = root.closest(".card");
+    const read = () => {
+      const next = [...root.querySelectorAll("section[data-step]")].map((element) => element.dataset.step);
+      setSteps((current) => (current.join("|") === next.join("|") ? current : next));
+    };
+    const track = () => {
+      const top = scroller.getBoundingClientRect().top + 150;
+      let current = "";
+      for (const element of root.querySelectorAll("section[data-step]"))
+        if (element.getBoundingClientRect().top <= top) current = element.dataset.step;
+      setActive(current);
+    };
+    read();
+    track();
+    const observer = new MutationObserver(read);
+    observer.observe(root, { childList: true, subtree: true });
+    scroller?.addEventListener("scroll", track, { passive: true });
+    return () => {
+      observer.disconnect();
+      scroller?.removeEventListener("scroll", track);
+    };
+  }, [formRef]);
+  if (steps.length < 2) return null;
+  return (
+    <nav className="product-steps" aria-label="Form sections">
+      {steps.map((step, index) => (
+        <button
+          type="button"
+          key={step}
+          aria-current={(active || steps[0]) === step ? "step" : undefined}
+          onClick={() =>
+            formRef.current
+              ?.querySelector(`section[data-step="${CSS.escape(step)}"]`)
+              ?.scrollIntoView({ behavior: "smooth", block: "start" })
+          }
+        >
+          <span>{index + 1}</span>
+          {STEP_SHORT_NAMES[step] || step}
+        </button>
+      ))}
+    </nav>
   );
 }
 
@@ -186,8 +271,9 @@ function ToggleCard({ name, checked, onChange, title, help, children }) {
         </small>
       </span>
       <input
-        className="mt-1 size-4 accent-[var(--green)]"
+        className="toggle-switch mt-0.5"
         type="checkbox"
+        role="switch"
         name={name}
         checked={checked}
         onChange={(event) => onChange(event.target.checked)}
@@ -296,7 +382,7 @@ function CategoryModal({ onClose, onCreated, category: existingCategory }) {
       <form onSubmit={submit}>
         <div className="flex items-start justify-between">
           <div>
-            <p className="text-xs font-extrabold uppercase tracking-wider text-[var(--green)]">
+            <p className="text-[13px] font-semibold text-[var(--green)]">
               Product category
             </p>
             <h2 className="mt-1 text-2xl font-extrabold">{existingCategory ? "Edit category" : "Add category"}</h2>
@@ -412,6 +498,7 @@ function ProductEditor({
   const [categoryOpen, setCategoryOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [stockSaving, setStockSaving] = useState(false);
+  const formRef = useRef(null);
   const focusedTitle = {
     sale: "Edit Product Sale",
     pricing: "Edit Pricing",
@@ -606,25 +693,22 @@ function ProductEditor({
   return (
     <>
       <Modal onClose={onClose} wide={!mode}>
-        <form onSubmit={submit}>
-          <div className="sticky -top-5 z-10 -mx-5 -mt-5 flex items-start justify-between gap-4 border-b border-[var(--line)] bg-white px-5 py-4 sm:-top-7 sm:-mx-7 sm:-mt-7 sm:px-7">
-            <div>
-              <p className="text-xs font-extrabold uppercase tracking-[.16em] text-[var(--green)]">
+        <form ref={formRef} onSubmit={submit}>
+          <div className="sticky -top-5 z-10 -mx-5 -mt-5 border-b border-[var(--line)] bg-white px-5 pb-3 pt-4 sm:-top-7 sm:-mx-7 sm:-mt-7 sm:px-7">
+          <div className="flex items-start justify-between gap-4">
+            <div className="min-w-0">
+              <p className="text-[13px] font-semibold text-[var(--green)]">
                 {mode ? product.name : edit ? "Product master" : "New product"}
               </p>
-              <h2 className="mt-1 text-2xl font-extrabold">
-                {focusedTitle || (edit ? "Edit Product" : "Add Product")}
+              <h2 className="mt-0.5 truncate text-xl font-extrabold sm:text-2xl">
+                {focusedTitle || (edit ? "Edit product" : "Add product")}
               </h2>
-              {!edit && (
-                <p className="mt-1 text-sm text-[var(--muted)]">
-                  Enter the product details, selling options, price and current
-                  stock.
-                </p>
-              )}
             </div>
-            <button type="button" className="btn shrink-0 p-2" aria-label="Close product form" onClick={onClose}>
-              <X />
+            <button type="button" className="checkout-close shrink-0" aria-label="Close product form" onClick={onClose}>
+              <X size={18} />
             </button>
+          </div>
+          {!mode && <StepNav formRef={formRef} />}
           </div>
           <div className="mt-6 grid gap-5">
             <Section
@@ -671,9 +755,9 @@ function ProductEditor({
                   <FieldLabel help="The group this product belongs to for easier searching and reporting. Examples: Arishtam, Tablets, Oils and Choornam.">
                     Category *
                   </FieldLabel>
-                  <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
+<div>
                     <select
-                      className="field min-w-0 flex-1"
+                      className="field"
                       value={form.categoryId}
                       onChange={(e) => set("categoryId", e.target.value)}
                     >
@@ -686,16 +770,26 @@ function ProductEditor({
                           </option>
                         ))}
                     </select>
-                    <button
-                      type="button"
-                      className="btn whitespace-nowrap"
-                      onClick={() => setCategoryOpen(true)}
-                    >
-                      <Plus size={16} />
-                      Add Category
-                    </button>
-                    <button type="button" className="btn whitespace-nowrap" disabled={!form.categoryId} onClick={() => setCategoryOpen(categories.find((item) => item._id === form.categoryId))}>Edit Category</button>
-                    <FieldLabel help="Create a new category if the required category is not available." />
+                    <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-sm font-bold">
+                      <button
+                        type="button"
+                        className="inline-flex items-center gap-1 text-[var(--green)]"
+                        onClick={() => setCategoryOpen(true)}
+                      >
+                        <Plus size={14} />
+                        New category
+                      </button>
+                      {form.categoryId && (
+                        <button
+                          type="button"
+                          className="inline-flex items-center gap-1 text-[var(--green)]"
+                          onClick={() => setCategoryOpen(categories.find((item) => item._id === form.categoryId))}
+                        >
+                          <Edit3 size={14} />
+                          Edit category
+                        </button>
+                      )}
+                    </div>
                   </div>
                 </label>
                 <label>
@@ -1422,8 +1516,8 @@ function ProductEditor({
               </Section>
             )}
             {!mode && (
-              <section className="rounded-2xl bg-[#173d29] p-5 text-white">
-              <p className="text-xs font-extrabold uppercase tracking-wider text-emerald-200">
+              <section className="rounded-2xl bg-[#0d2a1d] p-5 text-white">
+              <p className="text-[13px] font-semibold text-emerald-200">
                 Product summary
               </p>
               <div className="mt-3 grid gap-3 text-sm sm:grid-cols-5">
@@ -1480,7 +1574,7 @@ function ProductEditor({
                   ? `Save ${focusedTitle.replace("Edit ", "").toLowerCase()}`
                   : edit
                     ? "Save changes"
-                    : "Create Product"}
+                    : "Create product"}
             </button>
           </div>
         </form>
@@ -1557,7 +1651,7 @@ function AdjustmentModal({
       {!embedded && (
         <div className="flex items-start justify-between gap-4">
           <div>
-            <p className="text-xs font-extrabold uppercase tracking-wider text-[var(--green)]">Stock adjustment</p>
+            <p className="text-[13px] font-semibold text-[var(--green)]">Stock adjustment</p>
             <h2 className="mt-1 text-2xl font-extrabold">{product.name}</h2>
           </div>
           <button type="button" onClick={onClose} disabled={saving} aria-label="Close stock adjustment"><X /></button>
@@ -1646,8 +1740,8 @@ function ProductDrawer({
     return (
       <Drawer onClose={onClose}>
         <div className="flex justify-end">
-          <button onClick={onClose}>
-            <X />
+          <button type="button" className="checkout-close" onClick={onClose} aria-label="Close product details">
+            <X size={18} />
           </button>
         </div>
         <div className="grid min-h-64 place-items-center text-sm text-[var(--muted)]">
@@ -1661,14 +1755,14 @@ function ProductDrawer({
     <Drawer onClose={onClose}>
       <div className="flex items-start justify-between">
         <div>
-          <p className="text-xs font-extrabold uppercase tracking-wider text-[var(--green)]">
+          <p className="text-[13px] font-semibold text-[var(--green)]">
             Product details
           </p>
-          <h2 className="mt-1 text-2xl font-extrabold">{product.name}</h2>
+          <h2 className="mt-1 text-xl font-extrabold sm:text-2xl">{product.name}</h2>
           <p className="text-sm text-[var(--muted)]">{product.sku}</p>
         </div>
-        <button onClick={onClose}>
-          <X />
+        <button type="button" className="checkout-close shrink-0" onClick={onClose} aria-label="Close product details">
+          <X size={18} />
         </button>
       </div>
       <div className="mt-4 flex flex-wrap gap-2">
@@ -1887,7 +1981,7 @@ function ProductDrawer({
           )}
         </Section>
       </div>
-      <div className="sticky bottom-0 -mx-7 mt-6 flex gap-2 border-t bg-white px-7 py-4">
+      <div className="sticky -bottom-5 -mx-5 -mb-5 mt-6 flex gap-2 border-t bg-white px-5 py-4 sm:-bottom-7 sm:-mx-7 sm:-mb-7 sm:px-7">
         <button className="btn flex-1" onClick={() => onEdit(product)}>
           <Edit3 size={16} />
           Edit product
@@ -1897,7 +1991,7 @@ function ProductDrawer({
           onClick={() => onAdjust(product)}
         >
           <SlidersHorizontal size={16} />
-          Stock adjustment
+          Adjust stock
         </button>
       </div>
     </Drawer>
@@ -2109,7 +2203,7 @@ function ImportWizard({ categories, onClose, onImported, manualEntry = false }) 
     <Modal onClose={importing ? () => {} : onClose} wide>
       <div className="flex items-start justify-between">
         <div>
-          <p className="text-xs font-extrabold uppercase tracking-wider text-[var(--green)]">
+          <p className="text-[13px] font-semibold text-[var(--green)]">
             Bulk product import
           </p>
           <h2 className="mt-1 text-2xl font-extrabold">Import products</h2>
@@ -2352,8 +2446,41 @@ function ImportWizard({ categories, onClose, onImported, manualEntry = false }) 
   );
 }
 
+const BULK_GROUP_HELP = {
+  Details: "Category, brand, status and reorder level",
+  Packaging: "Units and pack sizes",
+  Pricing: "Selling price and loose sale",
+  "Custom Mix": "Use as a mixture ingredient",
+  GST: "HSN code and tax rate",
+  Tracking: "Batch and expiry tracking",
+  Wholesale: "Wholesale prices and packs",
+  "Free scheme": "Buy X get Y free offers",
+};
+const BULK_OPTION_LABELS = {
+  PROPORTIONAL: "Proportional to package price",
+  CUSTOM: "Custom price per unit",
+  TIERS: "Price tiers",
+  count_based: "Count based",
+  fixed: "Fixed",
+  count_on_open: "Count when opened",
+  STORE: "Use store setting",
+  INCLUSIVE: "Price includes GST",
+  EXCLUSIVE: "GST added on top",
+  FIXED: "Fixed price",
+  DISCOUNT_FROM_RETAIL: "Discount from retail price",
+  PACKAGE: "Package",
+  WHOLESALE_PACK: "Wholesale pack",
+  LOOSE_UNIT: "Loose unit",
+  SAME_PRODUCT: "Same product free",
+  DIFFERENT_PRODUCT: "Different product free",
+};
+const bulkMoneyField = (key) => /price/i.test(key) && !/tiers/i.test(key) && key !== "loosePricingMethod" && key !== "wholesalePricingMethod";
+const bulkPercentField = (key) => /percent|gstRate/i.test(key);
+
 function BulkUpdateModal({ count, categories, products, onClose, onApply }) {
   const [changes, setChanges] = useState({}), [saving, setSaving] = useState(false);
+  const [search, setSearch] = useState("");
+  const [openGroups, setOpenGroups] = useState(() => new Set(["Details"]));
   async function submit(event) {
     event.preventDefault();
     let parsed;
@@ -2361,22 +2488,106 @@ function BulkUpdateModal({ count, categories, products, onClose, onApply }) {
     setSaving(true);
     try { await onApply(parsed); } finally { setSaving(false); }
   }
+  const toggleField = (key, type, on) =>
+    setChanges((current) => {
+      const next = { ...current };
+      if (on) next[key] = type === "boolean" ? true : "";
+      else delete next[key];
+      return next;
+    });
+  const setValue = (key, value) => setChanges((current) => ({ ...current, [key]: value }));
+  const term = search.trim().toLowerCase();
+  const groups = [...new Set(BULK_PRODUCT_FIELDS.map((field) => field[2]))]
+    .map((group) => [group, BULK_PRODUCT_FIELDS.filter((field) => field[2] === group && (!term || field[1].toLowerCase().includes(term) || group.toLowerCase().includes(term)))])
+    .filter(([, fields]) => fields.length);
+  const changed = BULK_PRODUCT_FIELDS.filter(([key]) => key in changes);
+  const choicesFor = (type) =>
+    type === "category"
+      ? categories.filter((row) => row.active !== false).map((row) => [row._id, row.name])
+      : type === "product"
+        ? products.filter((row) => row.active !== false).map((row) => [row._id, row.name])
+        : Array.isArray(type)
+          ? type.map((value) => [value, BULK_OPTION_LABELS[value] || value])
+          : null;
   return <Modal wide onClose={() => !saving && onClose()}><form onSubmit={submit}>
-    <div className="flex justify-between gap-4"><div><h2 className="text-xl font-extrabold">Bulk update {count} products</h2><p className="mt-2 text-sm text-[var(--muted)]">Check only the fields you want to change. Unchecked fields keep their existing values.</p><p className="mt-1 text-xs text-[var(--muted)]">Stock quantities use Stock adjustment. Stock units and conversions cannot change while stock exists.</p></div><button type="button" className="btn" disabled={saving} onClick={onClose} aria-label="Close"><X size={18} /></button></div>
-    <fieldset disabled={saving} className="mt-5 space-y-4">
-      {[...new Set(BULK_PRODUCT_FIELDS.map(field => field[2]))].map(group => <details key={group} className="rounded-xl border p-4" open={group === "Details" || group === "Custom Mix"}><summary className="cursor-pointer font-bold">{group}</summary><div className="mt-4 grid gap-4 sm:grid-cols-2">
-        {BULK_PRODUCT_FIELDS.filter(field => field[2] === group).map(([key, label, , type, min, max]) => {
-          const enabled = key in changes;
-          const choices = type === "category" ? categories.filter(row => row.active !== false).map(row => [row._id, row.name]) : type === "product" ? products.filter(row => row.active !== false).map(row => [row._id, row.name]) : type === "boolean" ? [["true", "Yes"], ["false", "No"]] : Array.isArray(type) ? type.map(value => [value, value]) : null;
-          return <div key={key}><label className="mb-2 flex items-center gap-2 text-sm"><input type="checkbox" checked={enabled} onChange={event => setChanges(current => { const next = { ...current }; if (event.target.checked) next[key] = type === "boolean" ? true : ""; else delete next[key]; return next; })} />{label}</label>
-            {key === "allowMixture" && <p className="mb-2 text-sm text-[var(--muted)]">Allow this product to be used as an ingredient in a mixture. Select Yes to enable or No to disable for the selected products.</p>}
-            {choices ? <select className="field" aria-label={label} disabled={!enabled} required={enabled} value={String(changes[key] ?? "")} onChange={event => setChanges({ ...changes, [key]: type === "boolean" ? event.target.value === "true" : event.target.value })}><option value="">Choose value</option>{choices.map(([value, title]) => <option key={value} value={value}>{title}</option>)}</select> :
-              <input className="field" aria-label={label} disabled={!enabled} required={enabled} type={["number", "integer"].includes(type) ? "number" : "text"} min={min} max={max} step={type === "integer" ? "1" : "any"} placeholder={type === "tiers" ? "10:100|20:180" : "Do not change"} value={changes[key] ?? ""} onChange={event => setChanges({ ...changes, [key]: event.target.value })} />}
-          </div>;
-        })}
-      </div></details>)}
-      <button className="btn btn-primary w-full" disabled={saving || !Object.keys(changes).length}>{saving ? "Updating…" : `Update ${count} products`}</button>
+    <div className="sticky -top-5 z-10 -mx-5 -mt-5 border-b border-[var(--line)] bg-white px-5 pb-3 pt-4 sm:-top-7 sm:-mx-7 sm:-mt-7 sm:px-7">
+      <div className="flex items-start justify-between gap-4">
+        <div className="min-w-0">
+          <p className="text-[13px] font-semibold text-[var(--green)]">Bulk update</p>
+          <h2 className="mt-0.5 text-xl font-extrabold sm:text-2xl">Update {count} {count === 1 ? "product" : "products"}</h2>
+          <p className="mt-1 text-sm text-[var(--muted)]">Switch on only what you want to change. Everything else stays as it is.</p>
+        </div>
+        <button type="button" className="checkout-close shrink-0" disabled={saving} onClick={onClose} aria-label="Close bulk update"><X size={18} /></button>
+      </div>
+      <label className="relative mt-3 block">
+        <span className="sr-only">Find a field</span>
+        <Search size={17} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--muted)]" />
+        <input className="field !min-h-10 !pl-9" type="search" placeholder="Find a field, e.g. price, GST, category" value={search} onChange={(event) => setSearch(event.target.value)} />
+      </label>
+    </div>
+    <fieldset disabled={saving} className="mt-4 space-y-3">
+      <p className="flex gap-2 rounded-xl bg-[var(--panel-soft)] p-3 text-xs text-[var(--muted)]"><Info size={15} className="mt-px shrink-0" />Stock quantities are changed with Adjust stock. Units and conversions can’t change while a product has stock.</p>
+      {!groups.length && <p className="rounded-xl border border-dashed p-6 text-center text-sm text-[var(--muted)]">No field matches “{search}”.</p>}
+      {groups.map(([group, fields]) => {
+        const open = Boolean(term) || openGroups.has(group);
+        const groupChanges = fields.filter(([key]) => key in changes).length;
+        return <section key={group} className="bulk-group">
+          <button type="button" className="bulk-group-head" aria-expanded={open} onClick={() => setOpenGroups((current) => { const next = new Set(current); if (next.has(group)) next.delete(group); else next.add(group); return next; })}>
+            <span className="min-w-0 text-left">
+              <b className="block">{group}</b>
+              <small className="block text-xs text-[var(--muted)]">{BULK_GROUP_HELP[group] || `${fields.length} fields`}</small>
+            </span>
+            <span className="flex shrink-0 items-center gap-2">
+              {groupChanges > 0 && <span className="recent-badge is-green">{groupChanges} on</span>}
+              <ChevronRight size={18} className={`text-[var(--muted)] transition-transform ${open ? "rotate-90" : ""}`} />
+            </span>
+          </button>
+          {open && <div className="grid items-start gap-2.5 p-3 pt-0 sm:grid-cols-2">
+            {fields.map(([key, label, , type, min, max]) => {
+              const enabled = key in changes;
+              const choices = choicesFor(type);
+              const id = `bulk-${key}`;
+              return <div key={key} className={`bulk-field ${enabled ? "is-on" : ""}`}>
+                <label className="flex cursor-pointer items-center justify-between gap-3">
+                  <span className="min-w-0 text-sm font-semibold">{label}</span>
+                  <input type="checkbox" role="switch" className="toggle-switch" checked={enabled} aria-label={`Change ${label}`} onChange={(event) => toggleField(key, type, event.target.checked)} />
+                </label>
+                {key === "allowMixture" && <p className="mt-1 text-xs text-[var(--muted)]">Lets these products be used as ingredients in a custom mix.</p>}
+                {enabled && <div className="mt-2.5">
+                  {type === "boolean" ? (
+                    <div className="sales-mode-switch" role="group" aria-label={label}>
+                      {[[true, "Yes"], [false, "No"]].map(([value, title]) => <button type="button" key={title} aria-pressed={changes[key] === value} onClick={() => setValue(key, value)}>{title}</button>)}
+                    </div>
+                  ) : choices ? (
+                    <select id={id} className="field" aria-label={label} required value={String(changes[key] ?? "")} onChange={(event) => setValue(key, event.target.value)}>
+                      <option value="">Choose…</option>
+                      {choices.map(([value, title]) => <option key={value} value={value}>{title}</option>)}
+                    </select>
+                  ) : (
+                    <span className={bulkMoneyField(key) ? "doctor-money" : bulkPercentField(key) ? "cust-suffix" : "block"}>
+                      {bulkMoneyField(key) && <span aria-hidden="true">₹</span>}
+                      <input id={id} className="field" aria-label={label} required autoFocus type={["number", "integer"].includes(type) ? "number" : "text"} inputMode={["number", "integer"].includes(type) ? "decimal" : undefined} min={min} max={max} step={type === "integer" ? "1" : "any"} placeholder={type === "tiers" ? "e.g. 10:100 | 20:180" : "New value"} value={changes[key] ?? ""} onChange={(event) => setValue(key, event.target.value)} />
+                      {bulkPercentField(key) && <span aria-hidden="true">%</span>}
+                    </span>
+                  )}
+                  {type === "tiers" && <small className="mt-1 block text-xs text-[var(--muted)]">Quantity:price pairs separated by |</small>}
+                </div>}
+              </div>;
+            })}
+          </div>}
+        </section>;
+      })}
     </fieldset>
+    <div className="sticky -bottom-5 z-10 -mx-5 -mb-5 mt-5 border-t border-[var(--line)] bg-white px-5 py-3 sm:-bottom-7 sm:-mx-7 sm:-mb-7 sm:px-7">
+      {changed.length > 0 && <div className="bulk-changes" aria-label="Fields that will change">
+        {changed.map(([key, label]) => <button type="button" key={key} className="bulk-change-chip" onClick={() => toggleField(key, null, false)} aria-label={`Don’t change ${label}`}>{label}<X size={13} /></button>)}
+      </div>}
+      <div className="flex items-center gap-2">
+        <span className="hidden text-sm text-[var(--muted)] sm:block sm:flex-1">{changed.length ? `${changed.length} ${changed.length === 1 ? "field" : "fields"} will change` : "Nothing selected yet"}</span>
+        <button type="button" className="btn" onClick={onClose} disabled={saving}>Cancel</button>
+        <button className="btn btn-primary flex-1 sm:flex-none" disabled={saving || !changed.length}>{saving ? "Updating…" : changed.length ? `Update ${count} ${count === 1 ? "product" : "products"}` : "Choose a field"}</button>
+      </div>
+    </div>
   </form></Modal>;
 }
 
@@ -2387,10 +2598,11 @@ function ProductActions({ product, actions }) {
     <DropdownMenu.Root>
       <DropdownMenu.Trigger asChild>
         <button
-          className="btn !min-h-9 !p-2"
+          type="button"
+          className="recent-icon-btn"
           aria-label={`Actions for ${product.name}`}
         >
-          <MoreVertical size={18} />
+          <MoreVertical size={16} />
         </button>
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
@@ -2470,150 +2682,157 @@ function ProductRow({
     hasStock =
       product.stock.hasStock ??
       (product.stock.sealedPackages > 0 || product.stock.openQuantity > 0);
-  const stockTone = !hasStock ? "red" : product.lowStock ? "amber" : "green";
+  const inactive = product.active === false;
+  const hidden = product.visibleInSales === false;
+  const packLabel = `${number(product.packageSize)} ${product.baseUnit} ${product.packageType}`;
+  const looseLabel = product.allowLooseSale
+    ? `${money(product.loosePricePerUnit)} / ${countBased ? product.looseUnit : product.baseUnit}`
+    : "";
+  const stockPill = !hasStock ? (
+    <Pill tone="red">Out of stock</Pill>
+  ) : product.lowStock ? (
+    <Pill tone="amber">Low stock</Pill>
+  ) : (
+    <Pill>In stock</Pill>
+  );
+  const sells = [
+    product.allowPackageSale && "Package",
+    product.allowLooseSale && (countBased ? "Loose (count)" : "Loose"),
+    product.allowMixture && "Mix",
+  ].filter(Boolean);
+  const statusPills = (
+    <>
+      {inactive && <Pill tone="gray">Inactive</Pill>}
+      {hidden && <Pill tone="gray">Hidden from POS</Pill>}
+    </>
+  );
+  const checkbox = (
+    <input
+      type="checkbox"
+      className="size-4 shrink-0 accent-[var(--green)]"
+      checked={selected}
+      aria-label={`Select ${product.name}`}
+      onClick={(event) => event.stopPropagation()}
+      onChange={onSelect}
+    />
+  );
   if (mobile)
     return (
-      <article className="card p-4" onClick={onOpen}>
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex min-w-0 items-start gap-3">
-            <input
-              type="checkbox"
-              className="mt-1 size-4 shrink-0 accent-[var(--green)]"
-              checked={selected}
-              aria-label={`Select ${product.name}`}
-              onClick={(event) => event.stopPropagation()}
-              onChange={onSelect}
-            />
-            <div className="min-w-0">
-              <h3 className="font-extrabold">{product.name}</h3>
-              <p className="text-xs text-[var(--muted)]">
-                {product.sku} · {product.categoryId?.name || "Uncategorized"}
-              </p>
-            </div>
+      <article
+        className={`product-card ${inactive ? "is-inactive" : ""} ${selected ? "is-selected" : ""}`}
+        onClick={onOpen}
+      >
+        <div className="flex items-start gap-3">
+          <span className="pt-1">{checkbox}</span>
+          <div className="min-w-0 flex-1">
+            <button
+              type="button"
+              className="block text-left leading-snug"
+              onClick={(event) => {
+                event.stopPropagation();
+                onOpen();
+              }}
+            >
+              <span className="font-bold">{product.name}</span>
+            </button>
+            <p className="truncate text-xs text-[var(--muted)]">
+              {[product.categoryId?.name || "Uncategorized", packLabel].join(" · ")}
+            </p>
           </div>
-          <div onClick={(e) => e.stopPropagation()}>
+          <div onClick={(event) => event.stopPropagation()}>
             <ProductActions product={product} actions={actions} />
           </div>
         </div>
-        <div className="mt-4">
-          <strong>{hasStock ? product.stockLabel : "Out of stock"}</strong>
+        <div className="mt-3 flex items-end justify-between gap-3 pl-7">
+          <div className="min-w-0">
+            <b className="block text-sm">{hasStock ? product.stockLabel : "No stock"}</b>
+            {!countBased && hasStock && (
+              <small className="block text-xs text-[var(--muted)]">
+                {number(product.stock.totalBaseQuantity)} {product.baseUnit} total
+              </small>
+            )}
+          </div>
+          <div className="shrink-0 text-right">
+            <b className="text-base tabular-nums">{money(product.packageSellingPrice)}</b>
+            <small className="text-xs text-[var(--muted)]"> / {product.packageType}</small>
+            {looseLabel && (
+              <small className="block text-xs text-[var(--muted)]">{looseLabel}</small>
+            )}
+          </div>
+        </div>
+        <div className="mt-2.5 flex flex-wrap gap-1 pl-7">
+          {stockPill}
+          {statusPills}
+          {product.expiringSoon && <Pill tone="amber">Expires {date(product.nearestExpiry)}</Pill>}
+          {sells.filter((item) => item !== "Package").map((item) => (
+            <Pill tone="blue" key={item}>{item}</Pill>
+          ))}
+        </div>
+        <div className="pl-7">
           <ExpiredStockWarning product={product} />
-          {!countBased && (
-            <p className="text-xs text-[var(--muted)]">
-              {number(product.stock.totalBaseQuantity)} {product.baseUnit} total
-            </p>
-          )}
-        </div>
-        <div className="mt-3 flex flex-wrap gap-1">
-          {product.allowPackageSale && <Pill>Package</Pill>}
-          {product.allowLooseSale && <Pill>Loose</Pill>}
-          {countBased && <Pill tone="blue">Count Based</Pill>}
-          {product.allowMixture && <Pill>Mix</Pill>}
-          <Pill tone={stockTone}>
-            {product.lowStock
-              ? "Low stock"
-              : hasStock
-                ? "In stock"
-                : "Out of stock"}
-          </Pill>
-        </div>
-        <div className="mt-4 flex items-center justify-between border-t pt-3">
-          <strong>
-            {money(product.packageSellingPrice)} / {product.packageType}
-          </strong>
-          {product.allowLooseSale && (
-            <p className="text-xs text-[var(--muted)]">
-              {money(product.loosePricePerUnit)} /{" "}
-              {countBased ? product.looseUnit : product.baseUnit}
-            </p>
-          )}
-          <Pill tone={product.active !== false ? "green" : "gray"}>
-            {product.active !== false ? "Active" : "Inactive"}
-          </Pill>
         </div>
       </article>
     );
   return (
-    <tr className="cursor-pointer hover:bg-[#fbfcfa]" onClick={onOpen}>
-      <td onClick={(event) => event.stopPropagation()}>
-        <input
-          type="checkbox"
-          className="size-4 accent-[var(--green)]"
-          checked={selected}
-          aria-label={`Select ${product.name}`}
-          onChange={onSelect}
-        />
-      </td>
+    <tr
+      className={`cursor-pointer ${inactive ? "opacity-60" : ""} ${selected ? "bg-[#f4faf5]" : ""}`}
+      onClick={onOpen}
+    >
+      <td onClick={(event) => event.stopPropagation()}>{checkbox}</td>
       <td>
-        <strong>{product.name}</strong>
-        <p className="text-xs text-[var(--muted)]">
-          {product.sku}
-          {product.barcode ? ` · ${product.barcode}` : ""}
-        </p>
+        <b className="block">{product.name}</b>
+        <small className="block text-xs text-[var(--muted)]">
+          {[product.sku, packLabel, product.barcode].filter(Boolean).join(" · ")}
+        </small>
       </td>
-      <td>{product.categoryId?.name || "Uncategorized"}</td>
+      <td>{product.categoryId?.name || <span className="text-[var(--muted)]">Uncategorized</span>}</td>
       <td>
-        <strong>{hasStock ? product.stockLabel : "Out of stock"}</strong>
-        <ExpiredStockWarning product={product} />
-        {!countBased && (
-          <p className="text-xs text-[var(--muted)]">
+        <b className="block">{hasStock ? product.stockLabel : "No stock"}</b>
+        {!countBased && hasStock && (
+          <small className="block text-xs text-[var(--muted)]">
             {number(product.stock.totalBaseQuantity)} {product.baseUnit} total
-          </p>
+            {product.activeBatchCount > 1 ? ` · ${product.activeBatchCount} batches` : ""}
+          </small>
         )}
-        {product.lowStock && <Pill tone="amber">Low stock</Pill>}
-        {product.stock.sealedPackages === 0 &&
-          product.stock.openQuantity > 0 && (
-            <Pill tone="blue">Opened stock only</Pill>
+        <div className="mt-1 flex flex-wrap gap-1">
+          {stockPill}
+          {product.stock.sealedPackages === 0 && product.stock.openQuantity > 0 && (
+            <Pill tone="blue">Opened only</Pill>
           )}
-        {product.expiringSoon && (
-          <p className="mt-1 text-xs font-bold text-amber-700">
-            Expires soon · {date(product.nearestExpiry)}
-          </p>
+          {product.expiringSoon && <Pill tone="amber">Expires {date(product.nearestExpiry)}</Pill>}
+        </div>
+        <ExpiredStockWarning product={product} />
+      </td>
+      <td className="!text-right">
+        <b className="block whitespace-nowrap tabular-nums">
+          {money(product.packageSellingPrice)}
+          <small className="font-medium text-[var(--muted)]"> / {product.packageType}</small>
+        </b>
+        {looseLabel && (
+          <small className="block whitespace-nowrap text-xs text-[var(--muted)]">{looseLabel}</small>
         )}
       </td>
       <td>
-        <strong>
-          {number(product.packageSize)} {product.baseUnit}
-        </strong>
-        <p className="text-xs text-[var(--muted)]">{product.packageType}</p>
-        {product.activeBatchCount > 0 && (
-          <p className="mt-1 text-xs text-[var(--muted)]">
-            {product.activeBatchCount} active{" "}
-            {product.activeBatchCount === 1 ? "batch" : "batches"}
-          </p>
-        )}
-      </td>
-      <td>
-        <strong>
-          {money(product.packageSellingPrice)} / {product.packageType}
-        </strong>
-        {product.allowLooseSale && (
-          <p className="text-xs text-[var(--muted)]">
-            {money(product.loosePricePerUnit)} /{" "}
-            {countBased ? product.looseUnit : product.baseUnit}
-          </p>
-        )}
+        <span className="text-sm">{sells.join(" · ") || "—"}</span>
       </td>
       <td>
         <div className="flex flex-wrap gap-1">
-          {product.allowPackageSale && <Pill>Package</Pill>}
-          {product.allowLooseSale && <Pill tone="blue">Loose</Pill>}
-          {countBased && <Pill tone="amber">Count Based</Pill>}
-          {product.allowMixture && <Pill tone="amber">Mix</Pill>}
+          {!inactive && !hidden ? <Pill>Active</Pill> : statusPills}
         </div>
       </td>
-      <td>
-        <Pill tone={product.active !== false ? "green" : "gray"}>
-          {product.active !== false ? "Active" : "Inactive"}
-        </Pill>
-        <p className="mt-1 text-xs text-[var(--muted)]">
-          {product.visibleInSales !== false
-            ? "Visible in POS"
-            : "Hidden from POS"}
-        </p>
-      </td>
       <td onClick={(e) => e.stopPropagation()}>
-        <ProductActions product={product} actions={actions} />
+        <div className="flex justify-end gap-1.5">
+          <button
+            type="button"
+            className="recent-icon-btn"
+            title="Adjust stock"
+            aria-label={`Adjust stock for ${product.name}`}
+            onClick={actions.adjust}
+          >
+            <Boxes size={16} />
+          </button>
+          <ProductActions product={product} actions={actions} />
+        </div>
       </td>
     </tr>
   );
@@ -2706,7 +2925,8 @@ export default function ProductCatalogue() {
     [importOpen, setImportOpen] = useState(false),
     [selected, setSelected] = useState(() => new Set()),
     [bulkUpdateOpen, setBulkUpdateOpen] = useState(false),
-    [bulkBusy, setBulkBusy] = useState(false);
+    [bulkBusy, setBulkBusy] = useState(false),
+    [showFilters, setShowFilters] = useState(false);
   useEffect(() => {
     const barcode = new URLSearchParams(window.location.search).get("newBarcode")?.trim();
     if (!barcode) return;
@@ -2977,98 +3197,181 @@ export default function ProductCatalogue() {
       ),
     remove: () => remove(product),
   });
+  const filterCount =
+    stockFilter.length + capability.length + visibility.length + more.length + brands.length;
+  const toggleQuick = (setter, value) => {
+    setPage(1);
+    setter((current) => (current.length === 1 && current[0] === value ? [] : [value]));
+  };
+  const goPage = (value) => {
+    setPage(value);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+  const filterTrigger = "btn !min-h-10 w-full justify-between sm:w-auto sm:min-w-40";
+  const kpiCards = [
+    ["Products", metrics.total, "In the catalogue", Package, "", null, false],
+    ["Low stock", metrics.low, "At or below reorder level", AlertTriangle, "is-amber", () => toggleQuick(setStockFilter, "LOW"), stockFilter.length === 1 && stockFilter[0] === "LOW"],
+    ["Opened stock", metrics.opened, "Partly used packages", Boxes, "", () => toggleQuick(setStockFilter, "OPEN"), stockFilter.length === 1 && stockFilter[0] === "OPEN"],
+    ["Expiring soon", metrics.expiring, "Batches to sell first", Clock3, "is-amber", () => toggleQuick(setMore, "EXPIRING"), more.length === 1 && more[0] === "EXPIRING"],
+    ["Stock value", money(metrics.sellingValue), "At selling price", Archive, "", null, false],
+  ];
   return (
-    <div>
-      <header className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+    <div className={`space-y-5 ${selected.size ? "max-sm:pb-36" : ""}`}>
+      <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <p className="text-xs font-extrabold uppercase tracking-[.18em] text-[var(--green)]">
-            Inventory catalogue
+          <p className="text-[13px] font-semibold text-[var(--green)]">
+            Inventory
           </p>
-          <h1 className="mt-2 text-3xl font-extrabold">Products</h1>
+          <h1 className="mt-1 text-3xl font-extrabold">Products</h1>
           <p className="mt-1 max-w-xl text-sm text-[var(--muted)]">
-            Manage products, inventory configuration, pricing, batches and POS
-            visibility.
+            Add products, keep stock up to date and choose what shows at the counter.
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <button className="btn" onClick={() => setDuplicatesOpen(true)}><Copy size={17} />Check duplicates</button>
-          <button className="btn" onClick={() => setImportOpen("MANUAL")}><Plus size={17} />Bulk Add</button>
-          <button className="btn" onClick={() => setImportOpen(true)}>
+        <div className="flex w-full gap-2 sm:w-auto">
+          <button className="btn max-sm:!flex-[1_1_0%]" onClick={() => setImportOpen(true)}>
             <FileSpreadsheet size={17} />
-            Import CSV
+            Import
           </button>
-          <button className="btn btn-primary" onClick={() => openEditor({})}>
+          <DropdownMenu.Root>
+            <DropdownMenu.Trigger asChild>
+              <button className="btn max-sm:!flex-none !px-3" aria-label="More product tools">
+                <MoreVertical size={17} />
+                <span className="hidden sm:inline">More</span>
+              </button>
+            </DropdownMenu.Trigger>
+            <DropdownMenu.Portal>
+              <DropdownMenu.Content
+                align="end"
+                sideOffset={6}
+                className="z-[90] min-w-56 rounded-xl border bg-white p-1.5 shadow-xl"
+              >
+                <DropdownMenu.Item
+                  className="flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-bold outline-none hover:bg-[#f3f6f1] focus:bg-[#f3f6f1]"
+                  onSelect={() => setImportOpen("MANUAL")}
+                >
+                  <Plus size={16} />
+                  Add many products
+                </DropdownMenu.Item>
+                <DropdownMenu.Item
+                  className="flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-bold outline-none hover:bg-[#f3f6f1] focus:bg-[#f3f6f1]"
+                  onSelect={() => setDuplicatesOpen(true)}
+                >
+                  <Copy size={16} />
+                  Check duplicates
+                </DropdownMenu.Item>
+              </DropdownMenu.Content>
+            </DropdownMenu.Portal>
+          </DropdownMenu.Root>
+          <button className="btn btn-primary max-sm:!flex-[2_1_0%]" onClick={() => openEditor({})}>
             <Plus size={17} />
             Add product
           </button>
         </div>
       </header>
-      <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-5">
-        {[
-          ["Total products", metrics.total, Package],
-          ["Low stock", metrics.low, AlertTriangle],
-          ["Opened stock", metrics.opened, Boxes],
-          ["Expiring soon", metrics.expiring, Clock3],
-          ["Inventory selling value", money(metrics.sellingValue), Archive],
-        ].map(([label, value, Icon]) => (
-          <div className="card p-4" key={label}>
-            <div className="flex items-start justify-between">
-              <span>
-                <small className="uppercase text-[var(--muted)]">{label}</small>
-                <strong className="mt-1 block text-2xl">{value}</strong>
+
+      <div className="stat-grid grid grid-cols-2 gap-3 lg:grid-cols-5">
+        {kpiCards.map(([label, value, note, Icon, tone, onPress, pressed], index) => {
+          const body = (
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-[13px] font-semibold text-[var(--muted)]">{label}</p>
+                <p className="mt-2 truncate text-2xl font-extrabold tabular-nums">{value}</p>
+                <p className="mt-1 text-xs text-[var(--muted)]">{note}</p>
+              </div>
+              <span className={`consult-kpi-icon ${tone}`}>
+                <Icon size={19} />
               </span>
-              <Icon size={19} className="text-[var(--green)]" />
             </div>
-          </div>
-        ))}
+          );
+          const span = index === kpiCards.length - 1 ? "col-span-2 lg:col-span-1" : "";
+          return onPress ? (
+            <button
+              type="button"
+              key={label}
+              className={`card product-kpi p-4 text-left ${span}`}
+              aria-pressed={pressed}
+              title={pressed ? "Show all products" : `Show ${label.toLowerCase()} products`}
+              onClick={onPress}
+            >
+              {body}
+            </button>
+          ) : (
+            <div className={`card p-4 ${span}`} key={label}>
+              {body}
+            </div>
+          );
+        })}
       </div>
-      <section className="card mb-5 p-4">
-        <div className="relative">
-          <Search
-            className="absolute left-4 top-3.5 text-[var(--muted)]"
-            size={18}
-          />
-          <input
-            className="field !pl-11"
-            value={query}
-            onChange={(e) => {
-              setPage(1);
-              setQuery(e.target.value);
-            }}
-            placeholder="Search products by name, SKU, barcode or brand…"
-          />
-        </div>
-        <CategoryScroller>
-          <button
-            className={`whitespace-nowrap rounded-full border px-3 py-2 text-xs font-extrabold ${category === "ALL" ? "bg-[var(--green)] text-white" : ""}`}
-            onClick={() => {
-              setPage(1);
-              setCategory("ALL");
-            }}
-          >
-            All
-          </button>
-          {categories
-            .filter((item) => item.active !== false)
-            .map((item) => (
+
+      <section className="card p-3 sm:p-4">
+        <div className="flex gap-2">
+          <label className="relative block min-w-0 flex-1">
+            <span className="sr-only">Search products</span>
+            <Search
+              className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--muted)]"
+              size={18}
+            />
+            <input
+              className="field !pl-11 !pr-10"
+              type="search"
+              value={query}
+              onChange={(e) => {
+                setPage(1);
+                setQuery(e.target.value);
+              }}
+              placeholder="Name, SKU, barcode or brand"
+            />
+            {query && (
               <button
-                className={`whitespace-nowrap rounded-full border px-3 py-2 text-xs font-extrabold ${category === item._id ? "bg-[var(--green)] text-white" : ""}`}
-                key={item._id}
+                type="button"
+                className="absolute right-2 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-lg text-[var(--muted)] hover:bg-[var(--panel-soft)]"
                 onClick={() => {
                   setPage(1);
-                  setCategory(item._id);
+                  setQuery("");
                 }}
+                aria-label="Clear search"
               >
-                {item.name}
+                <X size={16} />
               </button>
-            ))}
+            )}
+          </label>
+          <button
+            type="button"
+            className="btn relative !px-3 sm:!hidden"
+            aria-expanded={showFilters}
+            aria-controls="product-filters"
+            onClick={() => setShowFilters((value) => !value)}
+          >
+            <SlidersHorizontal size={17} />
+            Filters
+            {filterCount > 0 && <span className="recent-filter-count">{filterCount}</span>}
+          </button>
+        </div>
+        <CategoryScroller>
+          {[{ _id: "ALL", name: "All" }, ...categories.filter((item) => item.active !== false)].map((item) => (
+            <button
+              type="button"
+              className="sales-filter-chip"
+              aria-pressed={category === item._id}
+              key={item._id}
+              onClick={() => {
+                setPage(1);
+                setCategory(item._id);
+              }}
+            >
+              {item.name}
+            </button>
+          ))}
         </CategoryScroller>
-        <div className="mt-4 flex flex-wrap gap-2">
+        <div
+          id="product-filters"
+          className={`filter-grid mt-3 gap-2 sm:flex sm:flex-wrap ${showFilters ? "grid" : "hidden"}`}
+        >
           <MultiSelectFilter
-            triggerClassName="btn !min-h-10 min-w-40"
+            triggerClassName={filterTrigger}
             openTriggerClassName="border-[var(--green)] ring-2 ring-emerald-100"
             clearLabel="Any stock status"
-            label="Stock status"
+            label="Stock"
             values={stockFilter}
             options={[
               { value: "IN", label: "In stock" },
@@ -3082,14 +3385,14 @@ export default function ProductCatalogue() {
             }}
           />
           <MultiSelectFilter
-            triggerClassName="btn !min-h-10 min-w-40"
+            triggerClassName={filterTrigger}
             openTriggerClassName="border-[var(--green)] ring-2 ring-emerald-100"
-            clearLabel="Any capability"
-            label="Capabilities"
+            clearLabel="Any way of selling"
+            label="Sold as"
             values={capability}
             options={[
-              { value: "PACKAGE", label: "Package sale" },
-              { value: "LOOSE", label: "Loose sale" },
+              { value: "PACKAGE", label: "Full package" },
+              { value: "LOOSE", label: "Loose quantity" },
               { value: "MIX", label: "Custom mix" },
             ]}
             onChange={(values) => {
@@ -3098,14 +3401,14 @@ export default function ProductCatalogue() {
             }}
           />
           <MultiSelectFilter
-            triggerClassName="btn !min-h-10 min-w-40"
+            triggerClassName={filterTrigger}
             openTriggerClassName="border-[var(--green)] ring-2 ring-emerald-100"
-            clearLabel="Any POS status"
-            label="POS status"
+            clearLabel="Shown or hidden"
+            label="At counter"
             values={visibility}
             options={[
-              { value: "VISIBLE", label: "Visible" },
-              { value: "HIDDEN", label: "Hidden" },
+              { value: "VISIBLE", label: "Shown in POS" },
+              { value: "HIDDEN", label: "Hidden from POS" },
             ]}
             onChange={(values) => {
               setPage(1);
@@ -3113,10 +3416,23 @@ export default function ProductCatalogue() {
             }}
           />
           <MultiSelectFilter
-            triggerClassName="btn !min-h-10 min-w-40"
+            label="Brand"
+            searchable
+            clearLabel="All brands"
+            values={brands}
+            options={brandOptions}
+            triggerClassName={filterTrigger}
             openTriggerClassName="border-[var(--green)] ring-2 ring-emerald-100"
-            clearLabel="Any additional filter"
-            label="More filters"
+            onChange={(values) => {
+              setPage(1);
+              setBrands(values);
+            }}
+          />
+          <MultiSelectFilter
+            triggerClassName={filterTrigger}
+            openTriggerClassName="border-[var(--green)] ring-2 ring-emerald-100"
+            clearLabel="Any"
+            label="More"
             values={more}
             options={[
               { value: "ACTIVE", label: "Active" },
@@ -3130,49 +3446,45 @@ export default function ProductCatalogue() {
               setMore(values);
             }}
           />
-          <MultiSelectFilter label="Brand" searchable clearLabel="All brands" values={brands} options={brandOptions}
-            triggerClassName="btn !min-h-10 min-w-40"
-            openTriggerClassName="border-[var(--green)] ring-2 ring-emerald-100"
-            onChange={values => { setPage(1); setBrands(values); }} />
-          <button className="btn !min-h-10" onClick={reset}>
-            <X size={15} />
-            Reset filters
-          </button>
-          <span className="ml-auto self-center text-sm font-extrabold">
-            {filtered.length
-              ? `${(currentPage - 1) * pageSize + 1}-${Math.min(currentPage * pageSize, catalogue.pagination.total)} of ${catalogue.pagination.total} Products`
-              : "0 Products"}
+        </div>
+        <div className="mt-3 flex items-center justify-between gap-2 text-sm">
+          <span className="text-[var(--muted)]">
+            {loading
+              ? "Loading…"
+              : catalogue.pagination.total
+                ? `${catalogue.pagination.total} ${catalogue.pagination.total === 1 ? "product" : "products"}${hasFilters ? " found" : ""}`
+                : "No products"}
           </span>
+          {hasFilters && (
+            <button type="button" className="font-bold text-[var(--green)]" onClick={reset}>
+              Clear filters
+            </button>
+          )}
         </div>
       </section>
+
       {selected.size > 0 && (
-        <section className="card sticky top-20 z-30 mb-5 flex flex-col gap-3 border-[var(--green)] bg-[#f4faf5] p-3 shadow-lg sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <strong>
-              {selected.size} {selected.size === 1 ? "product" : "products"}{" "}
-              selected
-            </strong>
-            <p className="text-xs text-[var(--muted)]">
-              Mass actions apply only to the selected products.
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-2">
+        <section className="product-bulkbar" aria-label="Selected products">
+          <div className="flex min-w-0 items-baseline gap-2 whitespace-nowrap">
+            <b>
+              {selected.size} selected
+            </b>
             <button
-              className="btn !min-h-9"
+              type="button"
+              className="text-sm font-bold text-[var(--green)]"
               onClick={toggleAllFiltered}
               disabled={bulkBusy}
             >
-              <Check size={15} />
-              {allFilteredSelected
-                ? "Unselect filtered"
-                : "Select all filtered"}
+              {allFilteredSelected ? "Unselect all" : `Select all ${catalogue.pagination.total}`}
             </button>
+          </div>
+          <div className="flex flex-wrap justify-end gap-2">
             <button
               className="btn !min-h-9"
               onClick={() => setBulkUpdateOpen(true)}
               disabled={bulkBusy}
             >
-              <Edit3 size={15} /> Mass update
+              <Edit3 size={15} /> Update
             </button>
             <button
               className="btn !min-h-9 !border-red-200 !text-red-700"
@@ -3184,18 +3496,20 @@ export default function ProductCatalogue() {
               ) : (
                 <Trash2 size={15} />
               )}
-              {bulkBusy ? "Processing…" : "Mass delete"}
+              {bulkBusy ? "Deleting…" : "Delete"}
             </button>
             <button
-              className="btn !min-h-9"
+              className="btn !min-h-9 !px-2.5"
               onClick={() => setSelected(new Set())}
               disabled={bulkBusy}
+              aria-label="Clear selection"
             >
-              <X size={15} /> Clear
+              <X size={16} />
             </button>
           </div>
         </section>
       )}
+
       {loading ? (
         <div className="card space-y-3 p-5">
           {Array.from({ length: 6 }, (_, index) => (
@@ -3207,11 +3521,11 @@ export default function ProductCatalogue() {
         </div>
       ) : filtered.length ? (
         <>
-          <div className="products-table-scroll hidden card table-wrap md:block">
-            <table>
+          <div className="products-table-scroll card table-wrap hidden md:block">
+            <table className="recent-table" data-keep-table>
               <thead>
                 <tr>
-                  <th>
+                  <th className="w-10">
                     <input
                       type="checkbox"
                       className="size-4 accent-[var(--green)]"
@@ -3222,12 +3536,13 @@ export default function ProductCatalogue() {
                   </th>
                   <th>Product</th>
                   <th>Category</th>
-                  <th>Inventory</th>
-                  <th>Package</th>
-                  <th>Pricing</th>
-                  <th>Capabilities</th>
+                  <th>Stock</th>
+                  <th className="!text-right">Price</th>
+                  <th>Sold as</th>
                   <th>Status</th>
-                  <th>Action</th>
+                  <th>
+                    <span className="sr-only">Actions</span>
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -3244,7 +3559,7 @@ export default function ProductCatalogue() {
               </tbody>
             </table>
           </div>
-          <div className="grid gap-3 md:hidden">
+          <div className="grid gap-2.5 md:hidden">
             {paginated.map((product) => (
               <ProductRow
                 mobile
@@ -3259,25 +3574,25 @@ export default function ProductCatalogue() {
           </div>
           {totalPages > 1 && (
             <nav
-              className="card mt-4 flex items-center justify-between gap-3 p-3"
+              className="flex items-center justify-between gap-3"
               aria-label="Product pagination"
             >
               <button
                 type="button"
                 className="btn !min-h-9"
                 disabled={currentPage === 1}
-                onClick={() => setPage(currentPage - 1)}
+                onClick={() => goPage(currentPage - 1)}
               >
                 <ChevronLeft size={16} /> Previous
               </button>
-              <span className="text-sm font-extrabold">
-                Page {currentPage} of {totalPages}
+              <span className="text-sm text-[var(--muted)]">
+                Page <b className="text-[var(--ink)]">{currentPage}</b> of {totalPages}
               </span>
               <button
                 type="button"
                 className="btn !min-h-9"
                 disabled={currentPage === totalPages}
-                onClick={() => setPage(currentPage + 1)}
+                onClick={() => goPage(currentPage + 1)}
               >
                 Next <ChevronRight size={16} />
               </button>
@@ -3286,17 +3601,17 @@ export default function ProductCatalogue() {
         </>
       ) : (
         <div className="card grid min-h-72 place-items-center p-8 text-center">
-          <div>
-            <span className="mx-auto grid size-14 place-items-center rounded-2xl bg-[var(--green-soft)] text-[var(--green)]">
-              <Package />
+          <div className="grid justify-items-center">
+            <span className="grid size-14 place-items-center rounded-2xl bg-[var(--green-soft)] text-[var(--green)]">
+              {hasFilters ? <Search /> : <Package />}
             </span>
             <h2 className="mt-4 text-lg font-extrabold">
-              {hasFilters || catalogue.metrics.total ? "No products found" : "No products yet"}
+              {hasFilters || catalogue.metrics.total ? "No products match" : "No products yet"}
             </h2>
-            <p className="mt-2 text-sm text-[var(--muted)]">
+            <p className="mt-1 max-w-sm text-sm text-[var(--muted)]">
               {hasFilters || catalogue.metrics.total
-                ? "Try another search or change your filters."
-                : "Add your first Ayurvedic product or import your catalogue using CSV."}
+                ? "Try another name or barcode, or clear the filters."
+                : "Add your first product, or import your list from a CSV file."}
             </p>
             <div className="mt-5 flex justify-center gap-2">
               {hasFilters || catalogue.metrics.total ? (
@@ -3306,6 +3621,7 @@ export default function ProductCatalogue() {
               ) : (
                 <>
                   <button className="btn" onClick={() => setImportOpen(true)}>
+                    <FileSpreadsheet size={16} />
                     Import CSV
                   </button>
                   <button

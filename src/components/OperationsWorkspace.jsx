@@ -43,7 +43,7 @@ function Heading({ eyebrow, title, description, action }) {
   return (
     <div className="mb-7 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
       <div>
-        <p className="mb-2 text-xs font-extrabold uppercase tracking-[.16em] text-(--green)">
+        <p className="mb-2 text-[13px] font-semibold text-(--green)">
           {eyebrow}
         </p>
         <h1 className="text-3xl font-extrabold tracking-tight">{title}</h1>

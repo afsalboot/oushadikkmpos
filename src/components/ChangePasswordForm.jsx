@@ -40,8 +40,8 @@ export default function ChangePasswordForm({ embedded = false }) {
   }
 
   return (
-    <main className={embedded ? "grid place-items-center" : "grid min-h-screen place-items-center bg-[#f3f6f1] p-4"}>
-      <form className="card w-full max-w-md p-6" onSubmit={submit}>
+    <main className={embedded ? "grid place-items-center" : "auth-hero grid min-h-dvh place-items-center p-4"}>
+      <form className={`card w-full max-w-md p-6 sm:p-8${embedded ? "" : " shadow-[var(--shadow-lg)]"}`} onSubmit={submit}>
         <span className="grid size-11 place-items-center rounded-xl bg-[var(--green-soft)] text-[var(--green)]">
           <KeyRound size={20} />
         </span>

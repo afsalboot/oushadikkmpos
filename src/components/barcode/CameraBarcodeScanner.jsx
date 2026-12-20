@@ -78,7 +78,7 @@ export default function CameraBarcodeScanner({ onDetected, onClose }) {
       >
         <header className="flex items-start justify-between gap-4">
           <div>
-            <p className="text-xs font-extrabold uppercase tracking-wider text-[var(--green)]">
+            <p className="text-[13px] font-semibold text-[var(--green)]">
               Camera scanner
             </p>
             <h2

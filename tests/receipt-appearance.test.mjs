@@ -8,7 +8,6 @@ test("old settings retain the original receipt appearance", () => {
   assert.equal(settings.receipt.font, "ARIAL");
   assert.equal(settings.receipt.intensity, 0);
   assert.equal(receiptAppearance(settings.receipt).textStroke, 0);
-  assert.equal(receiptAppearance(settings.receipt).logoSpread, 0);
 });
 
 test("receipt settings accept supported fonts and the full intensity range", () => {
@@ -34,16 +33,16 @@ test("receipt settings reject unsupported fonts and invalid intensity without si
   }
 });
 
-test("intensity strengthens text and logo strokes without fading black ink", () => {
+test("intensity strengthens text strokes without fading black ink", () => {
   const normal = receiptAppearance({ intensity: 0 });
   const medium = receiptAppearance({ intensity: 50 });
   const strong = receiptAppearance({ intensity: 100 });
   assert.ok(normal.textStroke < medium.textStroke && medium.textStroke < strong.textStroke);
-  assert.ok(normal.logoSpread < medium.logoSpread && medium.logoSpread < strong.logoSpread);
   const html = receiptDocument('<div class="thermal-receipt">SAMPLE ₹60.00</div>', { intensity: 100 });
   assert.match(html, /-webkit-text-stroke:0\.45px #000/);
-  assert.match(html, /feMorphology[^>]*radius="0\.45"/);
   assert.match(html, /color:#000/);
+  // Filters and greys make Windows halftone thermal prints into faint dots.
+  assert.doesNotMatch(html, /filter:url|feMorphology|#526b59/);
   assert.match(html, /SAMPLE ₹60\.00/);
   assert.doesNotMatch(html, /opacity:/);
 });

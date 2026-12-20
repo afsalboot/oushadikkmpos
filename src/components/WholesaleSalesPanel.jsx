@@ -387,7 +387,7 @@ export default function WholesaleSalesPanel({ products, search, filter }) {
           ["Free qty", free],
         ].map(([label, value]) => (
           <div className="rounded-xl border bg-white p-3" key={label}>
-            <small className="uppercase text-[var(--muted)]">{label}</small>
+            <small className="text-[13px] font-medium text-[var(--muted)]">{label}</small>
             <b className="mt-1 block">{value}</b>
           </div>
         ))}

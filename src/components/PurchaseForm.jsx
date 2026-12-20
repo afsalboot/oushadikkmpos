@@ -12,9 +12,11 @@ import {
   Search,
   Trash2,
   Truck,
+  Wallet,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
+import ModalSheet from "@/components/ModalSheet";
 import {calculatePurchaseTotals} from "@/lib/purchase-calculations";
 import {usesUtgst} from "@/lib/gst-compliance";
 
@@ -103,7 +105,7 @@ function Tip({ label, children }) {
       {open && (
         <span
           role="tooltip"
-          className="absolute bottom-full left-1/2 z-[120] mb-2 w-72 -translate-x-1/2 rounded-xl bg-[#173d29] px-3 py-2 text-left text-xs font-medium normal-case leading-5 tracking-normal text-white shadow-xl"
+          className="absolute bottom-full left-1/2 z-[120] mb-2 w-72 -translate-x-1/2 rounded-xl bg-[#0d2a1d] px-3 py-2 text-left text-xs font-medium normal-case leading-5 tracking-normal text-white shadow-xl"
         >
           {children}
         </span>
@@ -119,18 +121,20 @@ function Label({ children, help }) {
     </span>
   );
 }
-function SectionTitle({ number, icon: Icon, title, description }) {
+function SectionTitle({ number, icon: Icon, title, description, action }) {
   return (
-    <div className="mb-5 flex items-start gap-3">
-      <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[var(--green-soft)] text-[var(--green)]">
+    <div className="mb-4 flex flex-wrap items-start gap-3">
+      <span className="relative grid size-10 shrink-0 place-items-center rounded-xl bg-[var(--green-soft)] text-[var(--green)]">
         <Icon size={18} />
+        <span className="purchase-step-num">{number}</span>
       </span>
-      <div>
-        <p className="text-xs font-extrabold uppercase tracking-wider text-[var(--muted)]">
-          {number}. {title}
-        </p>
-        <h3 className="mt-1 font-extrabold">{description}</h3>
+      <div className="min-w-0 flex-1">
+        <h3 className="font-extrabold">{title}</h3>
+        {description && (
+          <p className="mt-0.5 text-sm text-[var(--muted)]">{description}</p>
+        )}
       </div>
+      {action}
     </div>
   );
 }
@@ -149,27 +153,79 @@ function PurchaseItem({ item, onChange, onRemove, gstEnabled, taxType }) {
   const lineTotal = gross + (included ? 0 : gst);
   return (
     <article className="rounded-2xl border border-[var(--line)] bg-white p-4">
-      <div className="mb-4 flex items-start justify-between gap-4">
-        <div>
+      <div className="mb-3 flex items-start justify-between gap-3">
+        <div className="min-w-0">
           <h4 className="font-extrabold">{product.name}</h4>
-          <p className="mt-1 text-sm text-[var(--muted)]">
+          <p className="mt-0.5 text-sm text-[var(--muted)]">
             {product.packageSize} {product.baseUnit} / {packageName} ·{" "}
             {product.sku}
           </p>
         </div>
         <button
           type="button"
-          className="text-[var(--red)]"
+          className="checkout-close !size-9 shrink-0 !text-[var(--red)] hover:!bg-rose-50"
           onClick={onRemove}
           aria-label={`Remove ${product.name}`}
         >
           <Trash2 size={17} />
         </button>
       </div>
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         <label>
+          <Label
+            help={`Enter how many complete ${pluralPackage.toLowerCase()} you are receiving.`}
+          >
+            Qty ({pluralPackage.toLowerCase()}) *
+          </Label>
+          <input
+            className="field font-bold"
+            type="number"
+            inputMode="numeric"
+            min="1"
+            step="1"
+            value={item.packageQuantity}
+            onChange={(e) => onChange({ packageQuantity: e.target.value })}
+            required
+          />
+        </label>
+        <label>
+          <Label help="Extra packages supplied free of charge. Buy 10 + Get 1 Free means enter 1 here.">
+            Free {pluralPackage.toLowerCase()}
+          </Label>
+          <input
+            className="field"
+            type="number"
+            inputMode="numeric"
+            min="0"
+            step="1"
+            value={item.freeQuantity}
+            onChange={(e) => onChange({ freeQuantity: e.target.value })}
+          />
+        </label>
+        <label className="col-span-2 sm:col-span-1">
+          <Label help="Amount the supplier charged for one complete package, not the selling price.">
+            Cost per {packageName.toLowerCase()} *
+          </Label>
+          <div className="relative">
+            <IndianRupee
+              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--muted)]"
+              size={16}
+            />
+            <input
+              className="field !pl-9 font-bold"
+              type="number"
+              inputMode="decimal"
+              min="0"
+              step=".01"
+              value={item.unitCost}
+              onChange={(e) => onChange({ unitCost: e.target.value })}
+              required
+            />
+          </div>
+        </label>
+        <label className="col-span-2 sm:col-span-1">
           <Label help="Batch or lot number printed on the product.">
-            Batch Number {product.batchTracking && "*"}
+            Batch no. {product.batchTracking && "*"}
           </Label>
           <input
             className="field font-bold"
@@ -181,7 +237,7 @@ function PurchaseItem({ item, onChange, onRemove, gstEnabled, taxType }) {
         </label>
         <label>
           <Label help="Date this batch was manufactured, if available.">
-            Manufactured On
+            Made on
           </Label>
           <input
             className="field"
@@ -192,7 +248,7 @@ function PurchaseItem({ item, onChange, onRemove, gstEnabled, taxType }) {
         </label>
         <label>
           <Label help="Date this batch expires. It is used for expiry alerts and stock control.">
-            Expiry Date {product.expiryTracking && "*"}
+            Expires on {product.expiryTracking && "*"}
           </Label>
           <input
             className="field"
@@ -201,55 +257,6 @@ function PurchaseItem({ item, onChange, onRemove, gstEnabled, taxType }) {
             onChange={(e) => onChange({ expiryDate: e.target.value })}
             required={product.expiryTracking}
           />
-        </label>
-        <label>
-          <Label
-            help={`Enter how many complete ${pluralPackage.toLowerCase()} you are receiving.`}
-          >
-            Purchased {pluralPackage} *
-          </Label>
-          <input
-            className="field"
-            type="number"
-            min="1"
-            step="1"
-            value={item.packageQuantity}
-            onChange={(e) => onChange({ packageQuantity: e.target.value })}
-            required
-          />
-        </label>
-        <label>
-          <Label help="Extra packages supplied free of charge. Buy 10 + Get 1 Free means enter 1 here.">
-            Free {pluralPackage}
-          </Label>
-          <input
-            className="field"
-            type="number"
-            min="0"
-            step="1"
-            value={item.freeQuantity}
-            onChange={(e) => onChange({ freeQuantity: e.target.value })}
-          />
-        </label>
-        <label>
-          <Label help="Amount the supplier charged for one complete package, not the selling price.">
-            Cost Price Per Package *
-          </Label>
-          <div className="relative">
-            <IndianRupee
-              className="absolute left-3 top-3.5 text-[var(--muted)]"
-              size={16}
-            />
-            <input
-              className="field !pl-9"
-              type="number"
-              min="0"
-              step=".01"
-              value={item.unitCost}
-              onChange={(e) => onChange({ unitCost: e.target.value })}
-              required
-            />
-          </div>
         </label>
         {gstEnabled && (
           <>
@@ -271,15 +278,15 @@ function PurchaseItem({ item, onChange, onRemove, gstEnabled, taxType }) {
             </label>
             <label>
               <Label help="Choose whether the entered cost price already includes GST.">
-                Purchase Price Includes GST
+                Cost includes GST?
               </Label>
               <select
                 className="field"
                 value={item.gstPriceMode || "INCLUSIVE"}
                 onChange={(e) => onChange({ gstPriceMode: e.target.value })}
               >
-                <option value="INCLUSIVE">GST Included</option>
-                <option value="EXCLUSIVE">GST Added Separately</option>
+                <option value="INCLUSIVE">Yes, included</option>
+                <option value="EXCLUSIVE">No, add GST</option>
               </select>
             </label>
           </>
@@ -372,36 +379,32 @@ function AddSupplierModal({ onClose, onCreated }) {
     }
   }
   return (
-    <div
-      className="fixed inset-0 z-[140] grid place-items-center bg-black/50 p-4"
-      onMouseDown={(event) => event.target === event.currentTarget && onClose()}
-    >
-      <form
-        className="card max-h-[90vh] w-full max-w-xl overflow-y-auto p-5"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="add-supplier-title"
-        onSubmit={submit}
-      >
-        <header className="flex items-start justify-between gap-4">
-          <div>
-            <p className="label">New supplier</p>
-            <h3 id="add-supplier-title" className="mt-1 text-xl font-extrabold">
-              Add supplier details
-            </h3>
-            <p className="mt-1 text-sm text-[var(--muted)]">
-              The supplier will be saved and selected for this purchase.
-            </p>
-          </div>
-          <button
-            type="button"
-            aria-label="Close supplier form"
-            onClick={onClose}
-          >
-            <X />
+    <ModalSheet
+      as="form"
+      size="md"
+      z={140}
+      title="New supplier"
+      description="Saved to your supplier list and picked for this purchase."
+      onClose={onClose}
+      busy={saving}
+      onSubmit={submit}
+      footer={
+        <>
+          <button type="button" className="btn" onClick={onClose} disabled={saving}>
+            Cancel
           </button>
-        </header>
-        <div className="mt-5 grid gap-4 sm:grid-cols-2">
+          <button className="btn btn-primary" disabled={saving}>
+            {saving ? (
+              <LoadingShimmer className="loading-shimmer-icon" size={17} />
+            ) : (
+              <Plus size={17} />
+            )}
+            {saving ? "Saving…" : "Add supplier"}
+          </button>
+        </>
+      }
+    >
+        <div className="grid gap-4 sm:grid-cols-2">
           <label className="sm:col-span-2">
             <span className="label">Supplier name *</span>
             <input
@@ -429,6 +432,7 @@ function AddSupplierModal({ onClose, onCreated }) {
             <input
               className="field"
               type="tel"
+              inputMode="tel"
               value={form.phone}
               onChange={(event) =>
                 setForm({ ...form, phone: event.target.value })
@@ -471,21 +475,7 @@ function AddSupplierModal({ onClose, onCreated }) {
             />
           </label>
         </div>
-        <footer className="mt-5 flex justify-end gap-2">
-          <button type="button" className="btn" onClick={onClose}>
-            Cancel
-          </button>
-          <button className="btn btn-primary" disabled={saving}>
-            {saving ? (
-              <LoadingShimmer className="loading-shimmer-icon" size={17} />
-            ) : (
-              <Plus size={17} />
-            )}
-            {saving ? "Saving…" : "Create supplier"}
-          </button>
-        </footer>
-      </form>
-    </div>
+    </ModalSheet>
   );
 }
 
@@ -642,6 +632,8 @@ export default function PurchaseForm({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             ...form,
+            additionalCharges: form.additionalCharges || 0,
+            discountValue: form.discountValue || 0,
             purchaseStatus,
             gstEnabled,
             supplierStateCode,
@@ -662,64 +654,65 @@ export default function PurchaseForm({
     }
   }
   return (
-    <div
-      className="fixed inset-0 z-[70] overflow-y-auto bg-black/45 p-0 sm:p-4"
-      onClickCapture={(event) => {
-        const button = event.target.closest?.("button");
-        if (button?.textContent?.includes("Add Supplier")) {
-          event.stopPropagation();
-          setAddSupplierOpen(true);
-        }
-      }}
-    >
-      <section
-        className="mx-auto min-h-screen w-full max-w-[1180px] bg-[#f7f8f4] sm:min-h-0 sm:rounded-2xl"
-        role="dialog"
-        aria-modal="true"
-      >
-        <header className="sticky top-0 z-30 flex items-start justify-between border-b border-[var(--line)] bg-white px-5 py-4 sm:rounded-t-2xl">
-          <div>
-            <p className="text-xs font-extrabold uppercase tracking-[.16em] text-[var(--green)]">
-              New Purchase
+    <>
+    <ModalSheet
+      size="xl"
+      z={70}
+      busy={saving}
+      bodyClassName="!p-0"
+      title={initial ? "Edit purchase" : "New purchase"}
+      description="Receive stock from a supplier: items, batches, cost and payment."
+      onClose={onClose}
+      footer={
+        <div className="purchase-footbar">
+          <div className="min-w-0">
+            <p className="text-xs font-semibold text-[var(--muted)]">
+              {counts.products} {counts.products === 1 ? "item" : "items"} ·{" "}
+              {form.paymentStatus === "PARTIAL"
+                ? "Partly paid"
+                : form.paymentStatus === "PAID"
+                  ? "Paid"
+                  : "Unpaid"}
             </p>
-            <h2 className="mt-1 text-2xl font-extrabold">
-              Receive Stock from Supplier
-            </h2>
-            <p className="mt-1 max-w-2xl text-sm text-[var(--muted)]">
-              Record products received from a supplier, including quantity,
-              cost, batch, tax and payment details.
+            <p className="text-xl font-extrabold tabular-nums">
+              {money(totals.total)}
             </p>
           </div>
-          <button type="button" onClick={onClose} aria-label="Close">
-            <X />
-          </button>
-        </header>
-        {addSupplierOpen && (
-          <AddSupplierModal
-            onClose={() => setAddSupplierOpen(false)}
-            onCreated={(supplier) => {
-              setSuppliers((current) => [
-                supplier,
-                ...current.filter((item) => item._id !== supplier._id),
-              ]);
-              set({ supplier, supplierId: supplier._id });
-              setSupplierOpen(false);
-              setAddSupplierOpen(false);
-            }}
-          />
-        )}
+          <div className="flex gap-2">
+            <button
+              className="btn"
+              type="button"
+              disabled={saving}
+              onClick={() => save("DRAFT")}
+            >
+              Save draft
+            </button>
+            <button
+              className="btn btn-primary"
+              type="button"
+              disabled={saving}
+              onClick={() => save("RECEIVED")}
+            >
+              {saving ? (
+                <LoadingShimmer className="loading-shimmer-icon" size={17} />
+              ) : (
+                <PackageCheck size={17} />
+              )}
+              Receive stock
+            </button>
+          </div>
+        </div>
+      }
+    >
         <div className="grid items-start gap-5 p-4 lg:grid-cols-[minmax(0,7fr)_minmax(290px,3fr)] lg:p-6">
           <main className="space-y-5">
             <section className="card p-5">
               <SectionTitle
                 number="1"
                 icon={Truck}
-                title="Purchase Information"
-                description="Supplier & Invoice Details"
+                title="Supplier & invoice"
+                description="Who sent the stock and their bill details."
               />
-              <p className="-mt-3 mb-5 text-sm text-[var(--muted)]">
-                Choose the supplier and enter invoice details.
-              </p>
               <div className="relative">
                 <div className="mb-2 flex justify-between">
                   <Label help="Choose the supplier from whom you are receiving these products.">
@@ -727,49 +720,62 @@ export default function PurchaseForm({
                   </Label>
                   <button
                     type="button"
-                    className="text-xs font-extrabold text-[var(--green)]"
-                    onClick={() =>
-                      toast.info(
-                        "Use the Suppliers page to create a new supplier.",
-                      )
-                    }
+                    className="inline-flex items-center gap-1 text-sm font-bold text-[var(--green)] hover:underline"
+                    onClick={() => setAddSupplierOpen(true)}
                   >
-                    + Add Supplier{" "}
-                    <Tip label="Add Supplier">
-                      Create a new supplier if they are not already saved.
-                    </Tip>
+                    <Plus size={15} />
+                    New supplier
                   </button>
                 </div>
                 {form.supplier ? (
-                  <div className="flex min-h-12 items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50/60 px-3">
-                    <strong>{form.supplier.name}</strong>
+                  <div className="flex min-h-12 items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50/60 py-1 pl-3 pr-1">
+                    <span className="flex min-w-0 items-center gap-2">
+                      <Truck size={16} className="shrink-0 text-[var(--green)]" />
+                      <strong className="truncate">{form.supplier.name}</strong>
+                    </span>
                     <button
                       type="button"
+                      className="checkout-close !size-9"
+                      aria-label="Change supplier"
                       onClick={() => set({ supplier: null, supplierId: "" })}
                     >
-                      <X size={17} />
+                      <X size={16} />
                     </button>
                   </div>
                 ) : (
                   <div className="relative">
                     <Search
-                      className="absolute left-3 top-3.5 text-[var(--muted)]"
+                      className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--muted)]"
                       size={17}
                     />
                     <input
                       className="field !pl-10"
+                      type="search"
+                      aria-label="Search suppliers"
                       value={supplierQuery}
                       onFocus={() => setSupplierOpen(true)}
                       onChange={(e) => {
                         setSupplierQuery(e.target.value);
                         setSupplierOpen(true);
                       }}
-                      placeholder="Search supplier by name, phone, GSTIN or code..."
+                      placeholder="Search name, phone or GSTIN…"
                     />
                   </div>
                 )}
                 {supplierOpen && !form.supplier && (
                   <div className="absolute z-40 mt-2 max-h-64 w-full overflow-auto rounded-xl border bg-white p-2 shadow-xl">
+                    {!supplierResults.length && (
+                      <div className="p-3 text-sm text-[var(--muted)]">
+                        No supplier found.{" "}
+                        <button
+                          type="button"
+                          className="font-bold text-[var(--green)] hover:underline"
+                          onClick={() => setAddSupplierOpen(true)}
+                        >
+                          Add a new supplier
+                        </button>
+                      </div>
+                    )}
                     {supplierResults.map((supplier) => (
                       <button
                         type="button"
@@ -860,25 +866,24 @@ export default function PurchaseForm({
               </div>
             </section>
             <section className="card p-5">
-              <div className="flex justify-between gap-3">
-                <SectionTitle
-                  number="2"
-                  icon={Boxes}
-                  title="Purchase Items"
-                  description="Products, Quantity & Cost"
-                />
-                <button
-                  type="button"
-                  className="btn !min-h-9"
-                  onClick={() => setProductOpen(true)}
-                >
-                  <Plus size={16} />
-                  Add Product
-                </button>
-              </div>
-              <p className="-mt-3 mb-5 text-sm text-[var(--muted)]">
-                Add products and enter quantity, cost, batch and tax details.
-              </p>
+              <SectionTitle
+                number="2"
+                icon={Boxes}
+                title="Items received"
+                description="Quantity, cost, batch and expiry for each product."
+                action={
+                  form.items.length > 0 && (
+                    <button
+                      type="button"
+                      className="btn !min-h-10 max-sm:w-full"
+                      onClick={() => setProductOpen(true)}
+                    >
+                      <Plus size={16} />
+                      Add product
+                    </button>
+                  )
+                }
+              />
               {form.items.length ? (
                 <div className="space-y-3">
                   {form.items.map((item, index) => (
@@ -902,27 +907,23 @@ export default function PurchaseForm({
                 >
                   <span>
                     <PackageCheck className="mx-auto text-[var(--green)]" />
-                    <strong className="mt-3 block">
-                      Add Products from Supplier
-                    </strong>
-                    <small className="mt-1 block text-[var(--muted)]">
-                      Search for each product included in this purchase invoice.
-                    </small>
-                    <small className="mt-1 block text-[var(--muted)]">
-                      Search by product, SKU or barcode.
+                    <strong className="mt-3 block">Add the first product</strong>
+                    <small className="mt-1 block px-4 text-[var(--muted)]">
+                      Search by name, SKU or barcode for each item on the
+                      supplier&apos;s bill.
                     </small>
                   </span>
                 </button>
               )}
             </section>
             <section className="card p-5">
-              <p className="text-xs font-extrabold uppercase tracking-wider text-[var(--muted)]">
-                3. Charges & Discount
-              </p>
-              <p className="mt-1 text-sm text-[var(--muted)]">
-                Enter other charges or supplier discounts.
-              </p>
-              <div className="mt-4 grid gap-4 sm:grid-cols-3">
+              <SectionTitle
+                number="3"
+                icon={IndianRupee}
+                title="Charges & discount"
+                description="Delivery or handling charges, and any supplier discount."
+              />
+              <div className="grid gap-4 sm:grid-cols-3">
                 <label>
                   <Label help="Additional supplier charges such as delivery, handling or packing.">
                     Other Charges
@@ -969,22 +970,26 @@ export default function PurchaseForm({
               </div>
             </section>
             <section className="card p-5">
-              <p className="text-xs font-extrabold uppercase tracking-wider text-[var(--muted)]">
-                4. Payment
-              </p>
-              <p className="mt-1 text-sm text-[var(--muted)]">
-                Record how much has been paid to the supplier.
-              </p>
-              <div className="mt-4 flex flex-wrap gap-2">
+              <SectionTitle
+                number="4"
+                icon={Wallet}
+                title="Payment"
+                description="How much you have paid the supplier so far."
+              />
+              <div
+                className="sales-mode-switch is-3 sm:max-w-md"
+                role="group"
+                aria-label="Payment status"
+              >
                 {[
-                  ["PAID", "Paid"],
-                  ["PARTIAL", "Partly Paid"],
-                  ["UNPAID", "Unpaid"],
+                  ["PAID", "Paid in full"],
+                  ["PARTIAL", "Partly paid"],
+                  ["UNPAID", "Not paid"],
                 ].map(([value, label]) => (
                   <button
                     type="button"
                     key={value}
-                    className={`btn !min-h-9 ${form.paymentStatus === value ? "btn-primary" : ""}`}
+                    aria-pressed={form.paymentStatus === value}
                     onClick={() => set({ paymentStatus: value })}
                   >
                     {label}
@@ -1038,13 +1043,10 @@ export default function PurchaseForm({
               )}
             </section>
           </main>
-          <aside className="card top-24 p-5 lg:sticky">
-            <p className="text-xs font-extrabold uppercase tracking-wider text-[var(--green)]">
-              Purchase Summary
-            </p>
-            <p className="mt-1 text-xs text-[var(--muted)]">
-              Review quantities, GST and final purchase amount before
-              completing.
+          <aside className="card top-0 p-5 lg:sticky">
+            <h3 className="font-extrabold">Summary</h3>
+            <p className="mt-0.5 text-xs text-[var(--muted)]">
+              Check the totals before you receive the stock.
             </p>
             <div className="mt-5 space-y-3 text-sm">
               <div className="flex justify-between gap-4">
@@ -1126,7 +1128,7 @@ export default function PurchaseForm({
                 </div>
               </div>
               <div className="flex items-end justify-between border-t pt-4">
-                <span className="font-extrabold">Purchase Total</span>
+                <span className="font-extrabold">Total</span>
                 <strong className="text-2xl">{money(totals.total)}</strong>
               </div>
               <div className="rounded-xl bg-[#f3f6f1] p-3">
@@ -1161,63 +1163,95 @@ export default function PurchaseForm({
                 )}
               </div>
             </div>
-            <div className="mt-6 grid gap-2">
-              <button
-                className="btn btn-primary"
-                type="button"
-                title="Save the purchase, receive the stock and update inventory."
-                disabled={saving}
-                onClick={() => save("RECEIVED")}
-              >
-                {saving ? (
-                  <LoadingShimmer className="loading-shimmer-icon" size={17} />
-                ) : (
-                  <PackageCheck size={17} />
-                )}
-                Complete Purchase
-              </button>
-              <button
-                className="btn"
-                type="button"
-                title="Save the entered details without receiving completed stock."
-                disabled={saving}
-                onClick={() => save("DRAFT")}
-              >
-                Save as Draft
-              </button>
-            </div>
           </aside>
         </div>
-      </section>
+    </ModalSheet>
+      {addSupplierOpen && (
+        <AddSupplierModal
+          onClose={() => setAddSupplierOpen(false)}
+          onCreated={(supplier) => {
+            setSuppliers((current) => [
+              supplier,
+              ...current.filter((item) => item._id !== supplier._id),
+            ]);
+            set({ supplier, supplierId: supplier._id });
+            setSupplierOpen(false);
+            setAddSupplierOpen(false);
+          }}
+        />
+      )}
       {productOpen && (
-        <div className="fixed inset-0 z-[100] grid place-items-center bg-black/45 p-4">
-          <div className="card max-h-[86vh] w-full max-w-2xl overflow-hidden">
-            <div className="flex items-center justify-between border-b p-5">
-              <h3 className="text-xl font-extrabold">Add Product</h3>
-              <button type="button" onClick={() => setProductOpen(false)}>
-                <X />
-              </button>
+        <ModalSheet
+          size="md"
+          z={100}
+          title="Add product"
+          description="Search by name, SKU or scan a barcode."
+          onClose={() => setProductOpen(false)}
+          bodyClassName="!pt-3"
+          footer={
+            picker.pagination.pages > 1 ? (
+              <>
+                <span className="msheet-foot-note">
+                  Page {picker.pagination.page} of {picker.pagination.pages}
+                </span>
+                <button
+                  type="button"
+                  className="btn"
+                  disabled={pickerLoading || pickerPage <= 1}
+                  onClick={() => setPickerPage((page) => page - 1)}
+                >
+                  Previous
+                </button>
+                <button
+                  type="button"
+                  className="btn"
+                  disabled={pickerLoading || pickerPage >= picker.pagination.pages}
+                  onClick={() => setPickerPage((page) => page + 1)}
+                >
+                  Next
+                </button>
+              </>
+            ) : null
+          }
+        >
+          <div className="sticky -top-3 z-10 -mx-1 bg-white px-1 pb-2">
+            <div className="relative">
+              <Search
+                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--muted)]"
+                size={17}
+              />
+              <input
+                autoFocus
+                className="field !pl-10"
+                type="search"
+                aria-label="Search products"
+                value={productQuery}
+                onChange={(e) => {
+                  setProductQuery(e.target.value);
+                  setPickerPage(1);
+                }}
+                placeholder="Product, SKU or barcode…"
+              />
             </div>
-            <div className="p-4">
-              <div className="relative">
-                <Search
-                  className="absolute left-3 top-3.5 text-[var(--muted)]"
-                  size={17}
-                />
-                <input
-                  autoFocus
-                  className="field !pl-10"
-                  value={productQuery}
-                  onChange={(e) => { setProductQuery(e.target.value); setPickerPage(1); }}
-                  placeholder="Search product, SKU or scan barcode..."
-                />
-              </div>
-              <div className="mt-3 max-h-[55vh] overflow-auto">
-                {pickerLoading && <LoadingPlaceholder label="Loading products…" className="p-3" />}
-                {!pickerLoading && productResults.map((product) => (
+          </div>
+          <div className="mt-1">
+            {pickerLoading && (
+              <LoadingPlaceholder label="Loading products…" className="p-3" />
+            )}
+            {!pickerLoading && !productResults.length && (
+              <p className="p-6 text-center text-sm text-[var(--muted)]">
+                No products match “{productQuery}”.
+              </p>
+            )}
+            {!pickerLoading &&
+              productResults.map((product) => {
+                const added = form.items.some(
+                  (item) => item.productId === product._id,
+                );
+                return (
                   <button
                     type="button"
-                    className="flex w-full justify-between rounded-xl p-3 text-left hover:bg-[#f3f6f1]"
+                    className="purchase-pick"
                     key={product._id}
                     onClick={() => {
                       set({ items: [...form.items, blankItem(product)] });
@@ -1225,28 +1259,26 @@ export default function PurchaseForm({
                       setProductQuery("");
                     }}
                   >
-                    <div>
-                      <strong>{product.name}</strong>
-                      <p className="text-xs text-[var(--muted)]">
-                        {product.sku} · {product.packageSize} {product.baseUnit}{" "}
-                        / {product.packageType}
-                      </p>
-                    </div>
-                    <strong className="text-xs">{product.stockLabel}</strong>
+                    <span className="min-w-0 flex-1">
+                      <strong className="block truncate">{product.name}</strong>
+                      <span className="block truncate text-xs text-[var(--muted)]">
+                        {product.sku} · {product.packageSize}{" "}
+                        {product.baseUnit} / {product.packageType}
+                      </span>
+                    </span>
+                    <span className="shrink-0 text-right text-xs">
+                      <span className="block font-bold">{product.stockLabel}</span>
+                      {added && (
+                        <span className="text-[var(--green)]">Already added</span>
+                      )}
+                    </span>
+                    <Plus size={17} className="shrink-0 text-[var(--green)]" />
                   </button>
-                ))}
-              </div>
-              <div className="mt-3 flex items-center justify-between gap-2 border-t pt-3">
-                <span className="text-xs">Page {picker.pagination.page} of {picker.pagination.pages}</span>
-                <div className="flex gap-2">
-                  <button type="button" className="btn" disabled={pickerLoading || pickerPage <= 1} onClick={() => setPickerPage(page => page - 1)}>Previous</button>
-                  <button type="button" className="btn" disabled={pickerLoading || pickerPage >= picker.pagination.pages} onClick={() => setPickerPage(page => page + 1)}>Next</button>
-                </div>
-              </div>
-            </div>
+                );
+              })}
           </div>
-        </div>
+        </ModalSheet>
       )}
-    </div>
+    </>
   );
 }

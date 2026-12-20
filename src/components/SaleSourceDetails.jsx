@@ -78,7 +78,7 @@ export default function SaleSourceDetails({ id }) {
             <ArrowLeft size={16} />
             Back to Recent Sales
           </Link>
-          <p className="text-xs font-extrabold uppercase tracking-[.16em] text-[var(--green)]">
+          <p className="text-[13px] font-semibold text-[var(--green)]">
             Sale source record
           </p>
           <h1 className="mt-1 text-3xl font-extrabold">{sale.invoiceNumber}</h1>

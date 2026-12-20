@@ -8,16 +8,18 @@ import {
   ChevronLeft,
   ChevronRight,
   Ellipsis,
-  Eye,
-  EyeOff,
   KeyRound,
   LockKeyhole,
+  Pencil,
   Plus,
+  RotateCcw,
   Search,
   ShieldCheck,
   SlidersHorizontal,
+  Trash2,
   UserCheck,
   UserCog,
+  UserRound,
   UserRoundCheck,
   UserRoundX,
   Users,
@@ -27,6 +29,8 @@ import { toast } from "sonner";
 import { serializedFilterEntries } from "@/lib/filter-utils";
 import MultiSelectFilter from "@/components/MultiSelectFilter";
 import { useConfirm } from "@/components/ConfirmDialog";
+import ModalSheet, { SheetSection } from "@/components/ModalSheet";
+import PasswordInput from "@/components/PasswordInput";
 
 const money = (value) =>
   new Intl.NumberFormat("en-IN", {
@@ -134,68 +138,56 @@ function PermissionMatrix({ value, onChange, disabled = false }) {
   };
   return (
     <div>
-      <div className="mb-3 flex flex-wrap gap-2">
-        <button
-          type="button"
-          className="btn !min-h-8 text-xs"
-          disabled={disabled}
-          onClick={() => shortcut("full")}
-        >
-          Full access
-        </button>
-        <button
-          type="button"
-          className="btn !min-h-8 text-xs"
-          disabled={disabled}
-          onClick={() => shortcut("view")}
-        >
-          View only
-        </button>
-        <button
-          type="button"
-          className="btn !min-h-8 text-xs"
-          disabled={disabled}
-          onClick={() => shortcut("clear")}
-        >
-          Clear all
-        </button>
+      <div className="chip-row mb-3 flex gap-2" role="group" aria-label="Quick set">
+        <span className="self-center text-xs font-semibold text-[var(--muted)]">
+          Quick set:
+        </span>
+        {[
+          ["full", "Everything"],
+          ["view", "View only"],
+          ["clear", "Nothing"],
+        ].map(([mode, label]) => (
+          <button
+            type="button"
+            className="sales-filter-chip"
+            disabled={disabled}
+            onClick={() => shortcut(mode)}
+            key={mode}
+          >
+            {label}
+          </button>
+        ))}
       </div>
-      <div className="overflow-x-auto rounded-xl border border-[var(--line)]">
-        <table>
-          <thead>
-            <tr>
-              <th>Module</th>
-              <th>Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {Object.entries(modules).map(([module, actions]) => (
-              <tr key={module}>
-                <td className="font-extrabold">{moduleLabel(module)}</td>
-                <td>
-                  <div className="flex min-w-[420px] flex-wrap gap-3">
-                    {actions.map((action) => (
-                      <label
-                        className="flex items-center gap-1.5 text-xs font-bold"
-                        key={action}
-                      >
-                        <input
-                          type="checkbox"
-                          disabled={disabled}
-                          checked={Boolean(value?.[module]?.[action])}
-                          onChange={(event) =>
-                            update(module, action, event.target.checked)
-                          }
-                        />
-                        {actionLabel(module, action)}
-                      </label>
-                    ))}
-                  </div>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      <div className="perm-list">
+        {Object.entries(modules).map(([module, actions]) => {
+          const on = actions.filter((action) => value?.[module]?.[action]);
+          return (
+            <div className={`perm-row ${on.length ? "is-on" : ""}`} key={module}>
+              <div className="perm-row-head">
+                <strong>{moduleLabel(module)}</strong>
+                <span>
+                  {on.length ? `${on.length} of ${actions.length}` : "No access"}
+                </span>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {actions.map((action) => (
+                  <button
+                    type="button"
+                    className="perm-chip"
+                    aria-pressed={Boolean(value?.[module]?.[action])}
+                    disabled={disabled}
+                    onClick={() =>
+                      update(module, action, !value?.[module]?.[action])
+                    }
+                    key={action}
+                  >
+                    {actionLabel(module, action)}
+                  </button>
+                ))}
+              </div>
+            </div>
+          );
+        })}
       </div>
     </div>
   );
@@ -317,8 +309,7 @@ function StaffForm({ initial, roles, onClose, onSaved }) {
           }
         : emptyForm(),
     ),
-    [saving, setSaving] = useState(false),
-    [showPassword, setShowPassword] = useState(false);
+    [saving, setSaving] = useState(false);
   const selected = roles.find(
     (role) => String(role._id) === String(form.roleId),
   );
@@ -346,217 +337,228 @@ function StaffForm({ initial, roles, onClose, onSaved }) {
     }
   }
   return (
-    <div className="fixed inset-0 z-[90] overflow-y-auto bg-black/45 p-0 sm:p-4">
-      <form
-        onSubmit={submit}
-        className="mx-auto min-h-screen w-full max-w-4xl bg-[#f7f8f4] sm:min-h-0 sm:rounded-2xl"
-      >
-        <header className="sticky top-0 z-20 flex items-start justify-between border-b border-[var(--line)] bg-white p-5 sm:rounded-t-2xl">
-          <div>
-            <p className="text-xs font-extrabold uppercase tracking-[.16em] text-[var(--green)]">
-              {initial ? "Edit staff member" : "New staff member"}
-            </p>
-            <h2 className="mt-1 text-2xl font-extrabold">
-              {initial
-                ? "Update employee access"
-                : "Create a staff login and configure access"}
-            </h2>
-          </div>
-          <button type="button" onClick={onClose}>
-            <X />
+    <ModalSheet
+      as="form"
+      size="lg"
+      z={90}
+      busy={saving}
+      title={initial ? `Edit ${initial.name}` : "Add staff"}
+      description={
+        initial
+          ? "Update their details, role and what they can open."
+          : "Create a login and choose what this person can open."
+      }
+      onClose={onClose}
+      onSubmit={submit}
+      footer={
+        <>
+          <button type="button" className="btn" onClick={onClose} disabled={saving}>
+            Cancel
           </button>
-        </header>
-        <div className="space-y-5 p-4 sm:p-6">
-          <section className="card p-5">
-            <p className="label">Staff information</p>
-            <div className="mt-4 grid gap-4 sm:grid-cols-2">
-              <label>
-                <span className="label">Full name *</span>
-                <input
-                  className="field"
-                  value={form.name}
-                  onChange={(event) =>
-                    setForm({ ...form, name: event.target.value })
-                  }
-                  required
-                />
-              </label>
-              <label>
-                <span className="label">Username *</span>
-                <input className="field" value={form.username} onChange={(event) => setForm({ ...form, username: event.target.value })} pattern="[A-Za-z0-9][A-Za-z0-9._-]{2,31}" minLength={3} maxLength={32} autoCapitalize="none" required />
-              </label>
-              <label>
-                <span className="label">Email *</span>
-                <input
-                  className="field"
-                  type="email"
-                  value={form.email}
-                  onChange={(event) =>
-                    setForm({ ...form, email: event.target.value })
-                  }
-                  required
-                />
-              </label>
-              <label>
-                <span className="label">Phone</span>
-                <input
-                  className="field"
-                  value={form.phone}
-                  onChange={(event) =>
-                    setForm({ ...form, phone: event.target.value })
-                  }
-                />
-              </label>
-              <label>
-                <span className="label">Status</span>
-                <select
-                  className="field"
-                  value={form.active ? "ACTIVE" : "INACTIVE"}
-                  onChange={(event) =>
-                    setForm({
-                      ...form,
-                      active: event.target.value === "ACTIVE",
-                    })
-                  }
-                >
-                  <option value="ACTIVE">Active — can log in</option>
-                  <option value="INACTIVE">Inactive — login disabled</option>
-                </select>
-              </label>
-            </div>
-          </section>
-          {!initial && (
-            <section className="card p-5">
-              <p className="label">Login credentials</p>
-              <div className="mt-4 grid gap-4 sm:grid-cols-2">
-                <label>
-                  <span className="label">Password *</span>
-                  <div className="relative">
-                    <input
-                      className="field !pr-11"
-                      type={showPassword ? "text" : "password"}
-                      value={form.password}
-                      onChange={(event) =>
-                        setForm({ ...form, password: event.target.value })
-                      }
-                      minLength={8}
-                      required
-                    />
-                    <button
-                      type="button"
-                      className="absolute right-3 top-3"
-                      onClick={() => setShowPassword(!showPassword)}
-                    >
-                      {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
-                    </button>
-                  </div>
-                </label>
-                <label>
-                  <span className="label">Confirm password *</span>
-                  <input
-                    className="field"
-                    type={showPassword ? "text" : "password"}
-                    value={form.confirmPassword}
-                    onChange={(event) =>
-                      setForm({ ...form, confirmPassword: event.target.value })
-                    }
-                    required
-                  />
-                </label>
-              </div>
-              <p className="mt-3 text-xs text-[var(--muted)]">
-                At least 8 characters with uppercase, lowercase, and a number; maximum 72 UTF-8 bytes.
-              </p>
-            </section>
-          )}
-          <section className="card p-5">
-            <p className="label">Role</p>
-            <select
-              className="field mt-3"
-              value={form.roleId}
+          <button className="btn btn-primary" disabled={saving}>
+            {saving ? (
+              <LoadingShimmer className="loading-shimmer-icon" size={17} />
+            ) : (
+              <UserCheck size={17} />
+            )}
+            {saving ? "Saving…" : initial ? "Save changes" : "Add staff"}
+          </button>
+        </>
+      }
+    >
+      <SheetSection title="Details" icon={UserRound}>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label>
+            <span className="label">Full name *</span>
+            <input
+              className="field"
+              value={form.name}
+              autoFocus
               onChange={(event) =>
-                setForm({ ...form, roleId: event.target.value })
+                setForm({ ...form, name: event.target.value })
               }
               required
-            >
-              <option value="">Select employee role</option>
-              {roles.map((role) => (
-                <option key={role._id} value={role._id}>
-                  {role.name}
-                </option>
-              ))}
-            </select>
-            {selected && (
-              <div className="mt-3 rounded-xl bg-[#f3f6f1] p-4">
-                <strong>{selected.name}</strong>
-                <p className="mt-1 text-sm text-[var(--muted)]">
-                  {selected.description}
-                </p>
-              </div>
-            )}
-          </section>
-          <section className="card p-5">
-            <div className="flex items-center justify-between gap-4">
-              <div>
-                <p className="label">Permissions</p>
-                <p className="mt-1 text-sm text-[var(--muted)]">
-                  {form.customizePermissions
-                    ? "Custom employee access overrides"
-                    : "Using access defined by the selected role"}
-                </p>
-              </div>
-              <label className="flex items-center gap-2 text-sm font-bold">
-                <input
-                  type="checkbox"
-                  checked={form.customizePermissions}
-                  onChange={(event) =>
-                    setForm({
-                      ...form,
-                      customizePermissions: event.target.checked,
-                      permissionOverrides: event.target.checked
-                        ? selected?.permissions || {}
-                        : {},
-                    })
-                  }
-                />
-                Customize
-              </label>
-            </div>
-            <div className="mt-4">
-              {form.customizePermissions ? (
-                <PermissionMatrix
-                  value={form.permissionOverrides}
-                  onChange={(permissionOverrides) =>
-                    setForm({ ...form, permissionOverrides })
-                  }
-                />
-              ) : (
-                <AccessPreview permissions={selected?.permissions} />
-              )}
-            </div>
-          </section>
-          <div className="flex justify-end gap-2">
-            <button type="button" className="btn" onClick={onClose}>
-              Cancel
-            </button>
-            <button className="btn btn-primary" disabled={saving}>
-              {saving ? (
-                <LoadingShimmer className="loading-shimmer-icon" size={17} />
-              ) : (
-                <UserCheck size={17} />
-              )}{" "}
-              {saving ? "Saving…" : initial ? "Save changes" : "Create staff"}
-            </button>
-          </div>
+            />
+          </label>
+          <label>
+            <span className="label">Phone</span>
+            <input
+              className="field"
+              type="tel"
+              inputMode="tel"
+              value={form.phone}
+              onChange={(event) =>
+                setForm({ ...form, phone: event.target.value })
+              }
+            />
+          </label>
+          <label>
+            <span className="label">Email *</span>
+            <input
+              className="field"
+              type="email"
+              autoCapitalize="none"
+              value={form.email}
+              onChange={(event) =>
+                setForm({ ...form, email: event.target.value })
+              }
+              required
+            />
+          </label>
+          <label>
+            <span className="label">Username *</span>
+            <input
+              className="field"
+              value={form.username}
+              onChange={(event) =>
+                setForm({ ...form, username: event.target.value })
+              }
+              pattern="[A-Za-z0-9][A-Za-z0-9._\-]{2,31}"
+              title="3–32 letters, numbers, dots, dashes or underscores"
+              minLength={3}
+              maxLength={32}
+              autoCapitalize="none"
+              placeholder="Used to sign in"
+              required
+            />
+          </label>
         </div>
-      </form>
-    </div>
+        <div className="doctor-status-row mt-4">
+          <span className="min-w-0">
+            <b className="block font-bold">Can sign in</b>
+            <span className="block text-xs text-[var(--muted)]">
+              {form.active
+                ? "This person can log in to the POS."
+                : "Login is turned off. Their history stays."}
+            </span>
+          </span>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={form.active}
+            aria-label="Can sign in"
+            className="doctor-switch"
+            onClick={() => setForm({ ...form, active: !form.active })}
+          >
+            <span />
+          </button>
+        </div>
+      </SheetSection>
+      {!initial && (
+        <SheetSection
+          title="Password"
+          icon={KeyRound}
+          hint="8+ characters with an uppercase letter, a lowercase letter and a number."
+        >
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label>
+              <span className="label">Password *</span>
+              <PasswordInput
+                value={form.password}
+                autoComplete="new-password"
+                onChange={(event) =>
+                  setForm({ ...form, password: event.target.value })
+                }
+                minLength={8}
+                required
+              />
+            </label>
+            <label>
+              <span className="label">Type it again *</span>
+              <PasswordInput
+                value={form.confirmPassword}
+                autoComplete="new-password"
+                visibilityLabel="confirmed password"
+                onChange={(event) =>
+                  setForm({ ...form, confirmPassword: event.target.value })
+                }
+                required
+              />
+              {form.confirmPassword &&
+                form.password !== form.confirmPassword && (
+                  <span className="mt-1 block text-xs font-semibold text-[var(--red)]">
+                    Passwords don&apos;t match yet.
+                  </span>
+                )}
+            </label>
+          </div>
+        </SheetSection>
+      )}
+      <SheetSection title="Role & access" icon={ShieldCheck}>
+        <label className="block">
+          <span className="label">Role *</span>
+          <select
+            className="field"
+            value={form.roleId}
+            onChange={(event) =>
+              setForm({ ...form, roleId: event.target.value })
+            }
+            required
+          >
+            <option value="">Choose a role</option>
+            {roles.map((role) => (
+              <option key={role._id} value={role._id}>
+                {role.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        {selected?.description && (
+          <p className="mt-2 text-sm text-[var(--muted)]">
+            {selected.description}
+          </p>
+        )}
+        <div className="doctor-status-row mt-4">
+          <span className="min-w-0">
+            <b className="block font-bold">Change access for this person</b>
+            <span className="block text-xs text-[var(--muted)]">
+              {form.customizePermissions
+                ? "Their access no longer follows the role."
+                : "Off: they get exactly what the role allows."}
+            </span>
+          </span>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={form.customizePermissions}
+            aria-label="Change access for this person"
+            className="doctor-switch"
+            onClick={() =>
+              setForm({
+                ...form,
+                customizePermissions: !form.customizePermissions,
+                permissionOverrides: !form.customizePermissions
+                  ? selected?.permissions || {}
+                  : {},
+              })
+            }
+          >
+            <span />
+          </button>
+        </div>
+        <div className="mt-4">
+          {form.customizePermissions ? (
+            <PermissionMatrix
+              value={form.permissionOverrides}
+              onChange={(permissionOverrides) =>
+                setForm({ ...form, permissionOverrides })
+              }
+            />
+          ) : selected ? (
+            <AccessPreview permissions={selected.permissions} />
+          ) : (
+            <p className="text-sm text-[var(--muted)]">
+              Choose a role to see what they can open.
+            </p>
+          )}
+        </div>
+      </SheetSection>
+    </ModalSheet>
   );
 }
 
 function ResetPassword({ staff, onClose }) {
-  const [saving, setSaving] = useState(false),
-    [show, setShow] = useState(false);
+  const [saving, setSaving] = useState(false);
   async function submit(event) {
     event.preventDefault();
     const body = Object.fromEntries(new FormData(event.currentTarget));
@@ -578,59 +580,53 @@ function ResetPassword({ staff, onClose }) {
     }
   }
   return (
-    <div className="fixed inset-0 z-[110] grid place-items-center bg-black/45 p-4">
-      <form className="card w-full max-w-md p-6" onSubmit={submit}>
-        <div className="flex justify-between">
-          <div>
-            <p className="label">Reset password</p>
-            <h3 className="mt-1 text-xl font-extrabold">{staff.name}</h3>
-          </div>
-          <button type="button" onClick={onClose}>
-            <X />
-          </button>
-        </div>
-        <div className="mt-5 space-y-4">
-          <label>
-            <span className="label">New password *</span>
-            <div className="relative">
-              <input
-                className="field !pr-11"
-                name="password"
-                type={show ? "text" : "password"}
-                required
-              />
-              <button
-                type="button"
-                className="absolute right-3 top-3"
-                onClick={() => setShow(!show)}
-              >
-                {show ? <EyeOff size={17} /> : <Eye size={17} />}
-              </button>
-            </div>
-          </label>
-          <label>
-            <span className="label">Confirm password *</span>
-            <input
-              className="field"
-              name="confirmPassword"
-              type={show ? "text" : "password"}
-              required
-            />
-          </label>
-          <p className="text-xs text-[var(--muted)]">
-            Use 8+ characters with uppercase, lowercase, and a number; maximum 72 UTF-8 bytes.
-          </p>
-        </div>
-        <div className="mt-6 flex justify-end gap-2">
-          <button type="button" className="btn" onClick={onClose}>
+    <ModalSheet
+      as="form"
+      size="sm"
+      z={110}
+      busy={saving}
+      title="Reset password"
+      description={`Set a new password for ${staff.name}.`}
+      onClose={onClose}
+      onSubmit={submit}
+      footer={
+        <>
+          <button type="button" className="btn" onClick={onClose} disabled={saving}>
             Cancel
           </button>
           <button className="btn btn-primary" disabled={saving}>
-            {saving ? "Resetting…" : "Reset password"}
+            <KeyRound size={16} />
+            {saving ? "Saving…" : "Set password"}
           </button>
-        </div>
-      </form>
-    </div>
+        </>
+      }
+    >
+      <div className="space-y-4">
+        <label className="block">
+          <span className="label">New password *</span>
+          <PasswordInput
+            name="password"
+            autoComplete="new-password"
+            autoFocus
+            minLength={8}
+            required
+          />
+        </label>
+        <label className="block">
+          <span className="label">Type it again *</span>
+          <PasswordInput
+            name="confirmPassword"
+            autoComplete="new-password"
+            visibilityLabel="confirmed password"
+            required
+          />
+        </label>
+        <p className="text-xs text-[var(--muted)]">
+          8+ characters with an uppercase letter, a lowercase letter and a
+          number. Tell them the new password in person.
+        </p>
+      </div>
+    </ModalSheet>
   );
 }
 
@@ -663,45 +659,53 @@ function StatusModal({ staff, onClose, onSaved }) {
     }
   }
   return (
-    <div className="fixed inset-0 z-[110] grid place-items-center bg-black/45 p-4">
-      <form className="card w-full max-w-md p-6" onSubmit={submit}>
-        <div
-          className={`grid size-11 place-items-center rounded-xl ${staff.active ? "bg-rose-50 text-[var(--red)]" : "bg-emerald-50 text-[var(--green)]"}`}
-        >
-          {staff.active ? <UserRoundX /> : <UserRoundCheck />}
-        </div>
-        <h3 className="mt-4 text-xl font-extrabold">
-          {staff.active ? "Deactivate" : "Reactivate"} staff?
-        </h3>
-        <p className="mt-2 font-bold">{staff.name}</p>
-        <p className="mt-2 text-sm leading-6 text-[var(--muted)]">
-          {staff.active
-            ? "This employee will no longer be able to log in. Historical transactions remain unchanged."
-            : "This employee will be allowed to log in again."}
-        </p>
-        {staff.active && (
-          <label className="mt-4 block">
-            <span className="label">Reason (optional)</span>
-            <textarea className="field min-h-20" name="reason" />
-          </label>
-        )}
-        <div className="mt-5 flex justify-end gap-2">
-          <button type="button" className="btn" onClick={onClose}>
+    <ModalSheet
+      as="form"
+      size="sm"
+      z={110}
+      busy={saving}
+      title={staff.active ? `Turn off login for ${staff.name}?` : `Let ${staff.name} sign in again?`}
+      description={
+        staff.active
+          ? "They won't be able to log in. Their sales and history stay."
+          : "They'll be able to log in with their current password."
+      }
+      onClose={onClose}
+      onSubmit={submit}
+      footer={
+        <>
+          <button type="button" className="btn" onClick={onClose} disabled={saving}>
             Cancel
           </button>
           <button
             className={staff.active ? "btn btn-danger" : "btn btn-primary"}
             disabled={saving}
           >
+            {staff.active ? <UserRoundX size={16} /> : <UserRoundCheck size={16} />}
             {saving
               ? "Saving…"
               : staff.active
-                ? "Deactivate staff"
-                : "Reactivate"}
+                ? "Turn off login"
+                : "Turn on login"}
           </button>
-        </div>
-      </form>
-    </div>
+        </>
+      }
+    >
+      {staff.active ? (
+        <label className="block">
+          <span className="label">Reason (optional)</span>
+          <textarea
+            className="field min-h-24"
+            name="reason"
+            placeholder="For example: left the job"
+          />
+        </label>
+      ) : (
+        <p className="text-sm text-[var(--muted)]">
+          You can turn their login off again at any time.
+        </p>
+      )}
+    </ModalSheet>
   );
 }
 
@@ -716,165 +720,178 @@ function StaffDrawer({
   const [tab, setTab] = useState("overview"),
     { staff, summary, activity } = details;
   return (
-    <div
-      className="fixed inset-0 z-[80] bg-black/40"
-      onMouseDown={(event) => event.target === event.currentTarget && onClose()}
-    >
-      <aside className="ml-auto flex h-full w-full max-w-2xl flex-col bg-white shadow-2xl">
-        <header className="border-b border-[var(--line)] p-5">
-          <div className="flex items-start justify-between">
-            <div className="flex gap-3">
-              <span className="grid size-12 place-items-center rounded-full bg-[var(--green-soft)] font-extrabold text-[var(--green)]">
-                {initials(staff.name)}
-              </span>
-              <div>
-                <h2 className="text-2xl font-extrabold">{staff.name}</h2>
-                <p className="text-sm text-[var(--muted)]">
-                  {staff.roleId?.name || "Staff"} · {staff.email}
-                </p>
-                <span
-                  className={`mt-2 inline-flex rounded-full px-2 py-1 text-xs font-extrabold ${staff.active ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600"}`}
-                >
-                  {staff.active ? "● Active" : "Inactive"}
-                </span>
-              </div>
-            </div>
-            <button onClick={onClose}>
-              <X />
-            </button>
-          </div>
-          <div className="mt-5 flex gap-2">
-            {["overview", "permissions", "activity"].map((value) => (
-              <button
-                className={`btn !min-h-9 capitalize ${tab === value ? "btn-primary" : ""}`}
-                onClick={() => setTab(value)}
-                key={value}
-              >
-                {value}
-              </button>
-            ))}
-          </div>
-        </header>
-        <div className="flex-1 overflow-y-auto p-5">
-          {tab === "overview" && (
-            <>
-              <section className="grid gap-4 sm:grid-cols-2">
-                <div>
-                  <span className="label">Full name</span>
-                  <strong>{staff.name}</strong>
-                </div>
-                <div>
-                  <span className="label">Email</span>
-                  <strong>{staff.email}</strong>
-                </div>
-                <div>
-                  <span className="label">Phone</span>
-                  <strong>{staff.phone || "—"}</strong>
-                </div>
-                <div>
-                  <span className="label">Role</span>
-                  <strong>{staff.roleId?.name || "Staff"}</strong>
-                </div>
-                <div>
-                  <span className="label">Created</span>
-                  <strong>{dateTime(staff.createdAt)}</strong>
-                </div>
-                <div>
-                  <span className="label">Last login</span>
-                  <strong>{dateTime(staff.lastLoginAt)}</strong>
-                </div>
-              </section>
-              <section className="mt-7">
-                <p className="label">Today</p>
-                <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
-                  {[
-                    ["Sales", summary.sales],
-                    ["Sales value", money(summary.salesValue)],
-                    ["Purchases", summary.purchases],
-                    ["Expenses", summary.expenses],
-                  ].map(([label, value]) => (
-                    <div className="rounded-xl bg-[#f3f6f1] p-4" key={label}>
-                      <strong className="text-lg">{value}</strong>
-                      <p className="mt-1 text-xs text-[var(--muted)]">
-                        {label}
-                      </p>
-                    </div>
-                  ))}
-                </div>
-              </section>
-            </>
-          )}
-          {tab === "permissions" && (
-            <>
-              <div className="mb-4 rounded-xl bg-[#f3f6f1] p-4 text-sm">
-                <strong>{staff.roleId?.name}</strong>
-                <p className="mt-1 text-[var(--muted)]">
-                  {Object.keys(staff.permissionOverrides || {}).length
-                    ? "Includes employee-specific overrides."
-                    : "Inherited entirely from role."}
-                </p>
-              </div>
-              <AccessPreview permissions={staff.effectivePermissions} />
-            </>
-          )}
-          {tab === "activity" && (
-            <div className="space-y-3">
-              {activity.length ? (
-                activity.map((entry) => (
-                  <article
-                    className="rounded-xl border border-[var(--line)] p-4"
-                    key={entry.id}
-                  >
-                    <div className="flex justify-between gap-3">
-                      <div>
-                        <strong>{entry.label}</strong>
-                        {entry.reference && (
-                          <p className="mt-1 text-sm text-[var(--muted)]">
-                            {entry.reference}
-                          </p>
-                        )}
-                      </div>
-                      {entry.amount !== undefined && (
-                        <strong>{money(entry.amount)}</strong>
-                      )}
-                    </div>
-                    <p className="mt-2 text-xs text-[var(--muted)]">
-                      {dateTime(entry.date)}
-                    </p>
-                  </article>
-                ))
+    <ModalSheet
+      variant="drawer"
+      size="md"
+      z={80}
+      onClose={onClose}
+      title={
+        <span className="flex items-center gap-3">
+          <span className="grid size-11 shrink-0 place-items-center rounded-full bg-[var(--green-soft)] text-base font-extrabold text-[var(--green)]">
+            {initials(staff.name)}
+          </span>
+          <span className="min-w-0">
+            <span className="block truncate">{staff.name}</span>
+            <span className="block truncate text-sm font-medium text-[var(--muted)]">
+              {staff.roleId?.name || "Staff"}
+            </span>
+          </span>
+        </span>
+      }
+      headerExtra={
+        <span
+          className={`recent-badge mt-1.5 ${staff.active ? "is-green" : "is-red"}`}
+        >
+          {staff.active ? "Active" : "Login off"}
+        </span>
+      }
+      footer={
+        <>
+          {capabilities.deactivate && (
+            <button
+              type="button"
+              className={staff.active ? "btn btn-danger" : "btn"}
+              onClick={onStatus}
+            >
+              {staff.active ? (
+                <UserRoundX size={16} />
               ) : (
-                <p className="text-sm text-[var(--muted)]">
-                  No recorded business or security activity.
-                </p>
+                <UserRoundCheck size={16} />
               )}
-            </div>
+              {staff.active ? "Turn off" : "Turn on"}
+            </button>
           )}
-        </div>
-        <footer className="flex flex-wrap justify-end gap-2 border-t border-[var(--line)] p-4">
           {capabilities.resetPassword && (
-            <button className="btn" onClick={onReset}>
+            <button type="button" className="btn" onClick={onReset}>
               <KeyRound size={16} />
-              Reset password
+              Password
             </button>
           )}
           {capabilities.edit && (
-            <button className="btn" onClick={onEdit}>
+            <button type="button" className="btn btn-primary" onClick={onEdit}>
               <UserCog size={16} />
-              Edit staff
+              Edit
             </button>
           )}
-          {capabilities.deactivate && (
-            <button
-              className={staff.active ? "btn btn-danger" : "btn btn-primary"}
-              onClick={onStatus}
-            >
-              {staff.active ? "Deactivate" : "Reactivate"}
-            </button>
-          )}
-        </footer>
-      </aside>
-    </div>
+        </>
+      }
+    >
+      <div
+        className="sales-mode-switch is-3 mb-5"
+        role="group"
+        aria-label="Staff sections"
+      >
+        {[
+          ["overview", "Overview"],
+          ["permissions", "Access"],
+          ["activity", "Activity"],
+        ].map(([value, label]) => (
+          <button
+            type="button"
+            aria-pressed={tab === value}
+            onClick={() => setTab(value)}
+            key={value}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {tab === "overview" && (
+        <>
+          <h3 className="mb-2 text-[13px] font-bold text-[var(--muted)]">
+            Today
+          </h3>
+          <div className="grid grid-cols-2 gap-2.5">
+            {[
+              ["Sales", summary.sales],
+              ["Sales value", money(summary.salesValue)],
+              ["Purchases", summary.purchases],
+              ["Expenses", summary.expenses],
+            ].map(([label, value]) => (
+              <div className="cust-stat" key={label}>
+                <span>{label}</span>
+                <strong>{value}</strong>
+              </div>
+            ))}
+          </div>
+          <dl className="purchase-facts mt-5">
+            <div className="col-span-2">
+              <dt>Email</dt>
+              <dd>
+                <a className="hover:underline" href={`mailto:${staff.email}`}>
+                  {staff.email}
+                </a>
+              </dd>
+            </div>
+            <div>
+              <dt>Phone</dt>
+              <dd>
+                {staff.phone ? (
+                  <a
+                    className="text-[var(--green)] hover:underline"
+                    href={`tel:${staff.phone}`}
+                  >
+                    {staff.phone}
+                  </a>
+                ) : (
+                  "—"
+                )}
+              </dd>
+            </div>
+            <div>
+              <dt>Username</dt>
+              <dd>{staff.username || "—"}</dd>
+            </div>
+            <div>
+              <dt>Last login</dt>
+              <dd>{dateTime(staff.lastLoginAt)}</dd>
+            </div>
+            <div>
+              <dt>Added</dt>
+              <dd>{dateTime(staff.createdAt)}</dd>
+            </div>
+          </dl>
+        </>
+      )}
+      {tab === "permissions" && (
+        <>
+          <p className="mb-4 rounded-xl bg-[var(--panel-soft)] p-3 text-sm">
+            <b className="font-bold">{staff.roleId?.name || "Staff"}</b>
+            <span className="block text-[var(--muted)]">
+              {Object.keys(staff.permissionOverrides || {}).length
+                ? "Role access, changed for this person."
+                : "Exactly what the role allows."}
+            </span>
+          </p>
+          <AccessPreview permissions={staff.effectivePermissions} />
+        </>
+      )}
+      {tab === "activity" &&
+        (activity.length ? (
+          <ol className="cust-timeline">
+            {activity.map((entry) => (
+              <li key={entry.id}>
+                <div className="flex items-start justify-between gap-3">
+                  <b className="block">{entry.label}</b>
+                  {entry.amount !== undefined && (
+                    <b className="shrink-0 tabular-nums">
+                      {money(entry.amount)}
+                    </b>
+                  )}
+                </div>
+                <span className="block text-sm text-[var(--muted)]">
+                  {entry.reference ? `${entry.reference} · ` : ""}
+                  {dateTime(entry.date)}
+                </span>
+              </li>
+            ))}
+          </ol>
+        ) : (
+          <p className="py-8 text-center text-sm text-[var(--muted)]">
+            Nothing recorded yet.
+          </p>
+        ))}
+    </ModalSheet>
   );
 }
 
@@ -933,126 +950,153 @@ function RolesManager({ roles, onClose, onChanged }) {
     }
   }
   return (
-    <div className="fixed inset-0 z-[90] bg-black/45">
-      <aside className="ml-auto flex h-full w-full max-w-3xl flex-col bg-white shadow-2xl">
-        <header className="flex items-start justify-between border-b border-[var(--line)] p-5">
-          <div>
-            <p className="label">Roles & permissions</p>
-            <h2 className="mt-1 text-2xl font-extrabold">Employee roles</h2>
-            <p className="mt-1 text-sm text-[var(--muted)]">
-              Owner access stays separate from employee roles.
-            </p>
-          </div>
-          <button onClick={onClose}>
-            <X />
+    <ModalSheet
+      as={creating ? "form" : "div"}
+      variant="drawer"
+      size="lg"
+      z={90}
+      busy={saving}
+      onSubmit={creating ? save : undefined}
+      title={
+        creating
+          ? editing
+            ? `Edit ${editing.name}`
+            : "New role"
+          : "Roles"
+      }
+      description={
+        creating
+          ? "Tap an action to turn it on or off."
+          : "A role is a ready-made set of access. The owner always has full access."
+      }
+      onClose={creating ? () => setCreating(false) : onClose}
+      headerExtra={
+        creating && (
+          <button
+            type="button"
+            className="checkout-close"
+            onClick={() => setCreating(false)}
+            aria-label="Back to roles"
+            title="Back to roles"
+          >
+            <ChevronLeft size={18} />
           </button>
-        </header>
-        <div className="flex-1 overflow-y-auto p-5">
-          {creating ? (
-            <form onSubmit={save}>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <label>
-                  <span className="label">Role name *</span>
-                  <input
-                    className="field"
-                    value={form.name}
-                    disabled={editing?.systemRole}
-                    onChange={(event) =>
-                      setForm({ ...form, name: event.target.value })
-                    }
-                    required
-                  />
-                </label>
-                <label>
-                  <span className="label">Description</span>
-                  <input
-                    className="field"
-                    value={form.description}
-                    onChange={(event) =>
-                      setForm({ ...form, description: event.target.value })
-                    }
-                  />
-                </label>
-              </div>
-              <div className="mt-5">
-                <PermissionMatrix
-                  value={form.permissions}
-                  onChange={(permissions) => setForm({ ...form, permissions })}
-                />
-              </div>
-              <div className="mt-5 flex justify-end gap-2">
-                <button
-                  type="button"
-                  className="btn"
-                  onClick={() => setCreating(false)}
-                >
-                  Cancel
-                </button>
-                <button className="btn btn-primary" disabled={saving}>
-                  {saving ? "Saving…" : editing ? "Save role" : "Create role"}
-                </button>
-              </div>
-            </form>
-          ) : (
-            <>
-              <button className="btn btn-primary mb-4" onClick={() => start()}>
-                <Plus size={16} />
-                Create role
-              </button>
-              <div className="space-y-3">
-                {roles.map((role) => (
-                  <article
-                    className="rounded-xl border border-[var(--line)] p-4"
-                    key={role._id}
+        )
+      }
+      footer={
+        creating ? (
+          <>
+            <button
+              type="button"
+              className="btn"
+              disabled={saving}
+              onClick={() => setCreating(false)}
+            >
+              Cancel
+            </button>
+            <button className="btn btn-primary" disabled={saving}>
+              {saving ? "Saving…" : editing ? "Save role" : "Add role"}
+            </button>
+          </>
+        ) : (
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={() => start()}
+          >
+            <Plus size={16} />
+            New role
+          </button>
+        )
+      }
+    >
+      {creating ? (
+        <>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label>
+              <span className="label">Role name *</span>
+              <input
+                className="field"
+                value={form.name}
+                autoFocus={!editing}
+                disabled={editing?.systemRole}
+                onChange={(event) =>
+                  setForm({ ...form, name: event.target.value })
+                }
+                required
+              />
+            </label>
+            <label>
+              <span className="label">Description</span>
+              <input
+                className="field"
+                value={form.description}
+                placeholder="What this role is for"
+                onChange={(event) =>
+                  setForm({ ...form, description: event.target.value })
+                }
+              />
+            </label>
+          </div>
+          <div className="mt-5">
+            <PermissionMatrix
+              value={form.permissions}
+              onChange={(permissions) => setForm({ ...form, permissions })}
+            />
+          </div>
+        </>
+      ) : (
+        <div className="space-y-2">
+          {roles.map((role) => {
+            const moduleCount = Object.keys(role.permissions || {}).filter(
+              (module) => role.permissions[module]?.view,
+            ).length;
+            return (
+              <article className="expense-cat" key={role._id}>
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <strong>{role.name}</strong>
+                    {role.systemRole && (
+                      <span className="recent-badge">Built-in</span>
+                    )}
+                  </div>
+                  {role.description && (
+                    <p className="mt-0.5 text-sm text-[var(--muted)]">
+                      {role.description}
+                    </p>
+                  )}
+                  <p className="mt-1 text-xs font-semibold text-[var(--muted)]">
+                    {role.staffCount || 0}{" "}
+                    {role.staffCount === 1 ? "person" : "people"} ·{" "}
+                    {moduleCount} {moduleCount === 1 ? "area" : "areas"}
+                  </p>
+                </div>
+                <div className="flex shrink-0 gap-1">
+                  <button
+                    type="button"
+                    className="recent-icon-btn"
+                    onClick={() => start(role)}
+                    aria-label={`Edit ${role.name}`}
                   >
-                    <div className="flex items-start justify-between gap-4">
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <strong>{role.name}</strong>
-                          {role.systemRole && (
-                            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-extrabold uppercase">
-                              System
-                            </span>
-                          )}
-                        </div>
-                        <p className="mt-1 text-sm text-[var(--muted)]">
-                          {role.description}
-                        </p>
-                        <p className="mt-2 text-xs font-bold text-[var(--muted)]">
-                          {role.staffCount} staff ·{" "}
-                          {
-                            Object.keys(role.permissions || {}).filter(
-                              (module) => role.permissions[module]?.view,
-                            ).length
-                          }{" "}
-                          modules
-                        </p>
-                      </div>
-                      <div className="flex gap-2">
-                        <button
-                          className="btn !min-h-9"
-                          onClick={() => start(role)}
-                        >
-                          Edit
-                        </button>
-                        {!role.systemRole && (
-                          <button
-                            className="btn btn-danger !min-h-9"
-                            onClick={() => remove(role)}
-                          >
-                            Delete
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  </article>
-                ))}
-              </div>
-            </>
-          )}
+                    <Pencil size={15} />
+                  </button>
+                  {!role.systemRole && (
+                    <button
+                      type="button"
+                      className="recent-icon-btn !text-[var(--red)]"
+                      onClick={() => remove(role)}
+                      aria-label={`Delete ${role.name}`}
+                    >
+                      <Trash2 size={15} />
+                    </button>
+                  )}
+                </div>
+              </article>
+            );
+          })}
         </div>
-      </aside>
-    </div>
+      )}
+    </ModalSheet>
   );
 }
 
@@ -1075,7 +1119,8 @@ export default function StaffWorkspace() {
     [detail, setDetail] = useState(null),
     [reset, setReset] = useState(null),
     [status, setStatus] = useState(null),
-    [manageRoles, setManageRoles] = useState(false);
+    [manageRoles, setManageRoles] = useState(false),
+    [showFilters, setShowFilters] = useState(false);
   useEffect(() => {
     const timer = setTimeout(() => {
       setDebounced(search);
@@ -1147,29 +1192,30 @@ export default function StaffWorkspace() {
       filters.role.length ||
       filters.status ||
       filters.permission.length,
-    );
+    ),
+    filterCount = filters.role.length + filters.permission.length;
   return (
     <>
-      <header className="mb-7 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p className="mb-2 text-xs font-extrabold uppercase tracking-[.16em] text-[var(--green)]">
-            Access control
-          </p>
-          <h1 className="text-3xl font-extrabold">Staff</h1>
-          <p className="mt-2 text-sm text-[var(--muted)]">
-            Manage employee accounts, roles, permissions and system access.
+      <header className="mb-6 flex flex-wrap items-end justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-3xl font-extrabold tracking-tight">Staff</h1>
+          <p className="mt-1.5 max-w-2xl text-sm leading-6 text-[var(--muted)]">
+            Who can sign in, what their role is and what they can open.
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex w-full gap-2 sm:w-auto">
           {capabilities.manageRoles && (
-            <button className="btn" onClick={() => setManageRoles(true)}>
-              <SlidersHorizontal size={17} />
-              Manage roles
+            <button
+              className="btn max-sm:!flex-[1_1_0%]"
+              onClick={() => setManageRoles(true)}
+            >
+              <ShieldCheck size={17} />
+              Roles
             </button>
           )}
           {capabilities.create && (
             <button
-              className="btn btn-primary"
+              className="btn btn-primary max-sm:!flex-[2_1_0%]"
               onClick={() => setForm(emptyForm())}
             >
               <Plus size={17} />
@@ -1178,23 +1224,25 @@ export default function StaffWorkspace() {
           )}
         </div>
       </header>
-      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <section className="stat-grid grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {[
           ["Total staff", data?.kpis.total, "All employee accounts", Users],
           ["Active staff", data?.kpis.active, "Can log in", UserRoundCheck],
-          ["Employee roles", roles.length, "Database roles", ShieldCheck],
+          ["Roles", roles.length, "Set up for this shop", ShieldCheck],
           ["Inactive staff", data?.kpis.inactive, "Login disabled", UserRoundX],
         ].map(([label, value, note, Icon]) => (
-          <article className="card p-5" key={label}>
-            <div className="flex justify-between">
-              <div>
-                <p className="text-sm font-bold text-[var(--muted)]">{label}</p>
-                <p className="mt-2 text-3xl font-extrabold">
+          <article className="card p-4" key={label}>
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-[13px] font-semibold text-[var(--muted)]">
+                  {label}
+                </p>
+                <p className="mt-2 text-2xl font-extrabold tabular-nums">
                   {loading ? "—" : value || 0}
                 </p>
                 <p className="mt-1 text-xs text-[var(--muted)]">{note}</p>
               </div>
-              <span className="grid size-10 place-items-center rounded-xl bg-[var(--green-soft)] text-[var(--green)]">
+              <span className="consult-kpi-icon">
                 <Icon size={19} />
               </span>
             </div>
@@ -1202,26 +1250,55 @@ export default function StaffWorkspace() {
         ))}
       </section>
       <section className="card mt-5 p-4">
-        <div className="relative">
-          <Search
-            className="absolute left-3 top-3.5 text-[var(--muted)]"
-            size={18}
-          />
-          <input
-            className="field !pl-10"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search staff name, email, phone or role..."
-          />
+        <div className="flex gap-2">
+          <div className="relative min-w-0 flex-1">
+            <Search
+              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--muted)]"
+              size={18}
+            />
+            <input
+              className="field !pl-10 !pr-10"
+              type="search"
+              value={search}
+              aria-label="Search staff"
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Search staff…"
+            />
+            {search && (
+              <button
+                type="button"
+                className="absolute right-2 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-lg text-[var(--muted)] hover:bg-slate-100"
+                aria-label="Clear search"
+                onClick={() => setSearch("")}
+              >
+                <X size={16} />
+              </button>
+            )}
+          </div>
+          <button
+            type="button"
+            className="btn relative !px-3 sm:!hidden"
+            aria-expanded={showFilters}
+            aria-controls="staff-filters"
+            onClick={() => setShowFilters((value) => !value)}
+          >
+            <SlidersHorizontal size={17} />
+            Filters
+            {filterCount > 0 && (
+              <span className="recent-filter-count">{filterCount}</span>
+            )}
+          </button>
         </div>
-        <div className="mt-3 flex flex-wrap gap-2">
+        <div className="chip-row mt-3 flex gap-2">
           {[
-            ["", "All"],
+            ["", "Everyone"],
             ["ACTIVE", "Active"],
             ["INACTIVE", "Inactive"],
           ].map(([value, label]) => (
             <button
-              className={`btn !min-h-9 ${filters.status === value ? "btn-primary" : ""}`}
+              type="button"
+              className="sales-filter-chip"
+              aria-pressed={filters.status === value}
               onClick={() => {
                 setPage(1);
                 setFilters({ ...filters, status: value });
@@ -1232,7 +1309,10 @@ export default function StaffWorkspace() {
             </button>
           ))}
         </div>
-        <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div
+          id="staff-filters"
+          className={`filter-grid mt-3 gap-2 sm:grid sm:grid-cols-2 lg:grid-cols-4 ${showFilters ? "grid" : "hidden"}`}
+        >
           <MultiSelectFilter
             label="Roles"
             placeholder="All roles"
@@ -1263,6 +1343,7 @@ export default function StaffWorkspace() {
           />
           <select
             className="field"
+            aria-label="Sort staff"
             value={`${filters.sort}:${filters.order}`}
             onChange={(event) => {
               const [sort, order] = event.target.value.split(":");
@@ -1274,10 +1355,12 @@ export default function StaffWorkspace() {
             <option value="lastActive:desc">Last active</option>
             <option value="created:desc">Newest created</option>
           </select>
-          <button className="btn" onClick={clear}>
-            <X size={16} />
-            Clear filters
-          </button>
+          {hasFilters && (
+            <button type="button" className="btn" onClick={clear}>
+              <RotateCcw size={16} />
+              Clear filters
+            </button>
+          )}
         </div>
       </section>
       {error ? (

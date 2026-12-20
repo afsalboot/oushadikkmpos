@@ -194,7 +194,7 @@ export default function DashboardWorkspace() {
     <div className="space-y-5">
       <div className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
         <div>
-          <p className="text-xs font-extrabold uppercase tracking-[.18em] text-[var(--green)]">
+          <p className="text-[13px] font-semibold text-[var(--green)]">
             Operational command center
           </p>
           <h1 className="mt-2 text-3xl font-extrabold">
@@ -208,16 +208,16 @@ export default function DashboardWorkspace() {
             Here&apos;s what&apos;s happening in your store today.
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="hidden gap-2 sm:flex">
           <div className="rounded-xl border border-[var(--line)] bg-white px-4 py-2">
-            <small className="font-bold text-[var(--muted)]">TODAY</small>
+            <small className="block text-xs font-semibold text-[var(--muted)]">Today</small>
             <p className="font-extrabold">
               {fmt(new Date(), { dateStyle: "long" })}
             </p>
           </div>
           <div className="rounded-xl border border-[var(--line)] bg-white px-4 py-2">
-            <small className="font-bold text-[var(--muted)]">
-              STORE
+            <small className="block text-xs font-semibold text-[var(--muted)]">
+              Store
             </small>
             <p className="font-extrabold">{data?.storeName || "—"}</p>
           </div>
@@ -257,7 +257,7 @@ export default function DashboardWorkspace() {
         </form>
       )}
       {error && data && <p role="status" className="text-sm text-red-700">Could not refresh: {error}. Showing the last successful update.</p>}
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+      <div className="stat-grid grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
         {loading && !data
           ? Array.from({ length: 5 }, (_, i) => <Skel key={i} />)
           : k.map((x) => (
@@ -274,7 +274,7 @@ export default function DashboardWorkspace() {
                   </span>
                   <ArrowUpRight size={16} />
                 </div>
-                <p className="mt-4 text-xs font-bold uppercase text-[var(--muted)]">
+                <p className="mt-4 text-[13px] font-semibold text-[var(--muted)]">
                   {data.rangeLabel} {x.l}
                 </p>
                 <p className="mt-1 text-2xl font-extrabold">{x.v}</p>
@@ -288,8 +288,8 @@ export default function DashboardWorkspace() {
               </Link>
             ))}
       </div>
-      {data?.consultation && <div className="grid gap-3 sm:grid-cols-2"><Link href="/consultations" className="card p-4"><p className="text-sm">{data.rangeLabel} Consultations</p><b className="text-2xl">{data.consultation.count}</b></Link><Link href="/consultations/report" className="card p-4"><p className="text-sm">Consultation collection</p><b className="text-2xl">{money(data.consultation.collection)}</b></Link></div>}
-      {data?.fees && <section aria-label="Sales cart fees" className="grid gap-3 sm:grid-cols-2">
+      {data?.consultation && <div className="stat-grid grid gap-3 sm:grid-cols-2"><Link href="/consultations" className="card p-4"><p className="text-sm">{data.rangeLabel} Consultations</p><b className="text-2xl">{data.consultation.count}</b></Link><Link href="/consultations/report" className="card p-4"><p className="text-sm">Consultation collection</p><b className="text-2xl">{money(data.consultation.collection)}</b></Link></div>}
+      {data?.fees && <section aria-label="Sales cart fees" className="stat-grid grid gap-3 sm:grid-cols-2">
         <Link href="/reports?report=service-fees" className="card p-4"><p className="text-sm">{data.rangeLabel} Consultation fees (Sales cart)</p><b className="text-2xl">{money(data.fees.consultationFee)}</b><p className="mt-1 text-xs text-[var(--muted)]">Tracked separately from product sales</p></Link>
         <Link href="/reports?report=service-fees" className="card p-4"><p className="text-sm">{data.rangeLabel} Treatment fees</p><b className="text-2xl">{money(data.fees.treatmentFee)}</b><p className="mt-1 text-xs text-[var(--muted)]">Tracked separately from product sales</p></Link>
       </section>}

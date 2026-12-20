@@ -11,6 +11,7 @@ import {checkoutFetch} from "@/lib/checkout-request";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Barcode,
+  Check,
   ChevronLeft,
   ChevronRight,
   Clock3,
@@ -114,7 +115,7 @@ function Badge({ children, t = "gray" }) {
   };
   return (
     <span
-      className={`rounded-full px-2 py-1 text-[10px] font-extrabold uppercase ${c[t]}`}
+      className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${c[t]}`}
     >
       {children}
     </span>
@@ -391,7 +392,7 @@ function QuickSell({ p, close, add }) {
         </div>
         <div className="mt-5 flex justify-between">
           <span>
-            <small className="block uppercase text-[var(--muted)]">
+            <small className="block text-[13px] font-medium text-[var(--muted)]">
               Line total
             </small>
             <b className="text-2xl">
@@ -419,7 +420,7 @@ function QuickSell({ p, close, add }) {
             role="dialog"
             aria-modal="true"
           >
-            <p className="text-xs font-extrabold uppercase tracking-wider text-[var(--green)]">
+            <p className="text-[13px] font-semibold text-[var(--green)]">
               {openCounts.length
                 ? "Another Jar Required"
                 : `Open ${p.packageType} for loose sale`}
@@ -483,7 +484,7 @@ function HeldSalesModal({ sales, onClose, onResume, onRemove }) {
       >
         <div className="flex items-start justify-between">
           <div>
-            <p className="text-xs font-extrabold uppercase tracking-wider text-[var(--green)]">
+            <p className="text-[13px] font-semibold text-[var(--green)]">
               Open orders
             </p>
             <h2 id="held-sales-title" className="mt-1 text-2xl font-extrabold">
@@ -580,6 +581,7 @@ export default function SalesWorkspaceModern({ editSaleId = null }) {
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const confirmAction = useConfirm();
   const [mode, setMode] = useState("PRODUCT"),
+    [pane, setPane] = useState("browse"),
     [products, setProducts] = useState([]),
     [categories, setCategories] = useState([]),
     [settings, setSettings] = useState(null),
@@ -1064,9 +1066,14 @@ export default function SalesWorkspaceModern({ editSaleId = null }) {
       row.append(name, price);
       block.append(row);
     }
-    summary.firstElementChild?.after(block);
+    // Keep tax lines with the money rows, below the fee and wholesale toggles.
+    const subtotalRow = [...summary.children].find(
+      (row) => row.firstElementChild?.textContent === "Subtotal",
+    );
+    (roundRow || subtotalRow || summary.firstElementChild)?.after(block);
     return () => block.remove();
   }, [
+    mode,
     cart.length,
     cartGst.cgst,
     cartGst.igst,
@@ -1234,6 +1241,7 @@ export default function SalesWorkspaceModern({ editSaleId = null }) {
     setEditingMixIndex(item.billedLineIndex);
     setCart(current => current.filter(line => line._id !== item._id));
     setMode("MIX");
+    setPane("cart");
   }
   function ingredient(p) {
     if (mix.some((i) => i._id === p._id)) return;
@@ -1274,7 +1282,8 @@ export default function SalesWorkspaceModern({ editSaleId = null }) {
     setMixName("");
     setPackPrice("");
     setMode("PRODUCT");
-    toast.success("Custom mix added to the Product Sale cart");
+    setPane("cart");
+    toast.success("Custom mix added to the cart");
   }
   async function pay() {
     setCheckout(true);
@@ -1345,19 +1354,33 @@ export default function SalesWorkspaceModern({ editSaleId = null }) {
   }
   if (editLoading) return <PageShimmer label="Loading billed products for editing…" />;
   if (editError) return <div className="card p-8"><h1 className="text-xl font-extrabold">Unable to edit sale</h1><p className="mt-2">{editError}</p><Link href={`/sales/${editSaleId}`} className="btn mt-4">Back to sale</Link></div>;
+  const hideOnCart = pane === "cart" ? "max-xl:!hidden" : "",
+    hideOnBrowse = pane === "browse" ? "max-xl:!hidden" : "",
+    inCart = new Set(
+      cart
+        .filter((item) => item.kind === "PRODUCT" && !isExternalPurchase(item))
+        .map((item) => String(item.productId || String(item._id).split("-")[0])),
+    ),
+    mixUnit = mix[0]?.baseUnit || "units",
+    mixQuantityTotal = mix.reduce((s, i) => s + Number(i.mixQuantity || 0), 0),
+    packOptions = [...new Set(["Bottle", "Packet", "Jar", pack].filter(Boolean))];
   return (
     <div data-sales-cache={localSearch ? 'local' : 'server'}>
-      <header className="mb-5 flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
+      <header className="mb-4 flex flex-col gap-3 sm:mb-5 2xl:flex-row 2xl:items-end 2xl:justify-between">
         <div>
-          <p className="text-xs font-extrabold uppercase tracking-[.18em] text-[var(--green)]">
+          <p className="hidden text-[13px] font-semibold text-[var(--green)] sm:block">
             Cashier workspace
           </p>
-          <h1 className="mt-2 text-3xl font-extrabold">Sales</h1>
-          <p className="mt-1 text-sm text-[var(--muted)]">
+          <h1 className="text-3xl font-extrabold sm:mt-2">Sales</h1>
+          <p className="mt-1 hidden text-sm text-[var(--muted)] sm:block">
             Package sales, loose quantities, and custom Ayurvedic mixtures.
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0 [&>*]:shrink-0 [&>*]:whitespace-nowrap">
+          <button className="btn btn-primary order-first sm:order-none" disabled={Boolean(editingSale)} onClick={startNewSale}>
+            <Plus size={17} />
+            New sale
+          </button>
           <button className="btn" disabled={Boolean(editingSale)} onClick={() => setHeldOpen(true)}>
             <Pause size={16} />
             Held sales{heldSales.length ? ` (${heldSales.length})` : ""}
@@ -1368,14 +1391,10 @@ export default function SalesWorkspaceModern({ editSaleId = null }) {
           </Link>
           <button
             className="btn"
-            onClick={() => document.querySelector("#pos-search")?.focus()}
+            onClick={() => { setPane("browse"); setTimeout(() => document.querySelector("#pos-search")?.focus(), 0); }}
           >
             <Barcode size={17} />
             Scan barcode
-          </button>
-          <button className="btn btn-primary" disabled={Boolean(editingSale)} onClick={startNewSale}>
-            <Plus size={17} />
-            New sale
           </button>
         </div>
       </header>
@@ -1391,46 +1410,84 @@ export default function SalesWorkspaceModern({ editSaleId = null }) {
           onRemove={removeHeldSale}
         />
       )}
-      <section className="mb-4 flex flex-col gap-3 rounded-2xl border bg-white p-4 shadow-sm xl:flex-row">
-        <div className="inline-flex rounded-xl bg-[#eff3ef] p-1">
+      <div className="sales-pane-tabs xl:hidden" role="tablist" aria-label="Sales view">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={pane === "browse"}
+          onClick={() => setPane("browse")}
+        >
+          {mode === "MIX" ? <FlaskConical size={17} /> : <Package size={17} />}
+          {mode === "MIX" ? "Ingredients" : "Products"}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={pane === "cart"}
+          onClick={() => setPane("cart")}
+        >
+          <ShoppingCart size={17} />
+          {mode === "MIX" ? "Mix" : "Cart"}
+          <span key={mode === "MIX" ? mix.length : cart.length} className="sales-pane-count">
+            {mode === "MIX" ? mix.length : cart.length}
+          </span>
+          <span className="sales-pane-total">{money(mode === "MIX" ? mixTotal : grand)}</span>
+        </button>
+      </div>
+      <section className={`sales-toolbar mb-3 flex flex-col gap-3 rounded-2xl border bg-white p-3 shadow-[var(--shadow-xs)] sm:p-4 lg:flex-row lg:items-center ${hideOnCart}`}>
+        <div className="sales-mode-switch" aria-label="Sale type">
           <button
-            className={`rounded-lg px-4 py-2.5 font-extrabold ${mode === "PRODUCT" ? "bg-[var(--green)] text-white" : "text-[var(--muted)]"}`}
+            type="button"
+            aria-pressed={mode === "PRODUCT"}
             onClick={() => setMode("PRODUCT")}
           >
-            <ShoppingBag className="mr-2 inline" size={16} />
+            <ShoppingBag size={16} />
             Sale
           </button>
           <button
-            className={`rounded-lg px-4 py-2.5 font-extrabold ${mode === "MIX" ? "bg-[var(--green)] text-white" : "text-[var(--muted)]"}`}
+            type="button"
+            aria-pressed={mode === "MIX"}
             onClick={() => setMode("MIX")}
           >
-            <FlaskConical className="mr-2 inline" size={16} />
-            Custom Mix
+            <FlaskConical size={16} />
+            Custom mix
           </button>
         </div>
-        <div className="relative flex-1">
-          <Search className="absolute left-4 top-3" size={18} />
-          <input
-            id="pos-search"
-            className="field !min-h-11 !pl-11"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search product name, SKU, category, or scan barcode"
-          />
+        <div className="flex min-w-0 flex-1 gap-2">
+          <div className="relative min-w-0 flex-1">
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--muted)]" size={18} />
+            <input
+              id="pos-search"
+              className="field !min-h-11 !pl-11"
+              type="search"
+              enterKeyHint="search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder={mode === "MIX" ? "Search mix ingredients or scan barcode" : "Search name, SKU, category or scan barcode"}
+            />
+          </div>
+          {mode === "PRODUCT" && (
+            <button className="btn !min-h-11 !px-3 sm:!px-4" type="button" aria-label="Add external purchase" title="Add external purchase" onClick={() => setExternalPurchase({})}>
+              <Plus size={16} />
+              <span className="2xl:hidden">External</span>
+              <span className="hidden 2xl:inline">External purchase</span>
+            </button>
+          )}
         </div>
-        <button className="btn" type="button" onClick={() => setExternalPurchase({})}><Plus size={16} />External Purchase</button>
         {(browsingLoading || detailLoading) && <span className="inline-flex items-center gap-2 text-xs text-[var(--muted)]" role="status"><LoadingShimmer size={14} />{detailLoading ? 'Loading product details…' : 'Updating products…'}</span>}
         {productError && <span className="text-xs text-red-700" role="alert">{productError}</span>}
       </section>
       {mode !== "MIX" && (
-        <div className="relative mb-4">
+        <div className={`relative mb-3 sm:mb-4 ${hideOnCart}`}>
           <div
             id="sales-category-filters"
-            className="flex gap-2 overflow-auto px-12"
+            className="sales-chip-row -mx-4 flex gap-2 overflow-auto px-4 sm:mx-0 sm:px-12"
           >
             {filters.map((f) => (
               <button
-                className={`whitespace-nowrap rounded-full border px-3 py-2 text-xs font-extrabold ${filter === f ? "bg-[var(--green)] text-white" : "bg-white"}`}
+                type="button"
+                className="sales-filter-chip"
+                aria-pressed={filter === f}
                 key={f}
                 onClick={() => setFilter(f)}
               >
@@ -1438,20 +1495,20 @@ export default function SalesWorkspaceModern({ editSaleId = null }) {
               </button>
             ))}
           </div>
-          <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center bg-gradient-to-r from-[var(--paper)] via-[var(--paper)] to-transparent pr-5">
+          <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center bg-gradient-to-r from-[var(--paper)] via-[var(--paper)] to-transparent pr-5 max-sm:!hidden">
             <button
               type="button"
-              className="pointer-events-auto grid size-9 place-items-center rounded-full border border-[var(--green)] bg-white text-[var(--green)] shadow-md transition hover:bg-[var(--green-soft)]"
+              className="pointer-events-auto grid size-9 place-items-center rounded-full border bg-white text-[var(--green)] shadow-[var(--shadow-sm)] transition hover:bg-[var(--green-soft)]"
               aria-label="Show previous category filters"
               onClick={() => scrollSalesCategories(-1)}
             >
               <ChevronLeft size={18} />
             </button>
           </div>
-          <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center bg-gradient-to-l from-[var(--paper)] via-[var(--paper)] to-transparent pl-5">
+          <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center bg-gradient-to-l from-[var(--paper)] via-[var(--paper)] to-transparent pl-5 max-sm:!hidden">
             <button
               type="button"
-              className="pointer-events-auto grid size-9 place-items-center rounded-full border border-[var(--green)] bg-[var(--green)] text-white shadow-md transition hover:bg-[var(--green-dark)]"
+              className="pointer-events-auto grid size-9 place-items-center rounded-full border bg-white text-[var(--green)] shadow-[var(--shadow-sm)] transition hover:bg-[var(--green-soft)]"
               aria-label="Show next category filters"
               onClick={() => scrollSalesCategories(1)}
             >
@@ -1460,8 +1517,14 @@ export default function SalesWorkspaceModern({ editSaleId = null }) {
           </div>
         </div>
       )}
+      {mode === "MIX" && (
+        <p className={`mb-3 flex items-start gap-2 rounded-xl bg-[var(--green-soft)] px-3.5 py-2.5 text-sm text-[var(--green-dark)] ${hideOnCart}`}>
+          <Sparkles size={16} className="mt-0.5 shrink-0" />
+          <span>Tap products to add them as ingredients. Only mix-enabled products with the same base unit can be combined.</span>
+        </p>
+      )}
       {mode !== "WHOLESALE" && (
-        <div className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <div className={`mb-4 hidden grid-cols-2 gap-2 sm:grid sm:grid-cols-4 ${hideOnCart}`}>
           {(mode === "PRODUCT"
             ? [
                 ["Products on page", shown.length],
@@ -1477,41 +1540,56 @@ export default function SalesWorkspaceModern({ editSaleId = null }) {
             : [
                 ["Compatible products", shown.length],
                 ["Ingredients", mix.length],
-                [
-                  "Total quantity",
-                  `${num(mix.reduce((s, i) => s + Number(i.mixQuantity || 0), 0))} ${mix[0]?.baseUnit || "units"}`,
-                ],
+                ["Total quantity", `${num(mixQuantityTotal)} ${mixUnit}`],
                 ["Estimated total", money(mixTotal)],
               ]
           ).map(([l, v]) => (
-            <div className="rounded-xl border bg-white p-3" key={l}>
-              <small className="uppercase text-[var(--muted)]">{l}</small>
-              <b className="mt-1 block">{v}</b>
+            <div className="rounded-xl border bg-white px-3 py-2.5 shadow-[var(--shadow-xs)]" key={l}>
+              <small className="text-[13px] font-medium text-[var(--muted)]">{l}</small>
+              <b className="mt-0.5 block text-lg tabular-nums">{v}</b>
             </div>
           ))}
         </div>
       )}
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_410px]">
-        <main className="grid gap-3 sm:grid-cols-2 2xl:grid-cols-3">
+        <main className={`grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 ${hideOnCart}`}>
           {browsingLoading && !shown.length && Array.from({ length: 6 }, (_, index) => (
-            <LoadingPlaceholder key={index} label={index === 0 ? 'Loading products…' : ''} className="card min-h-48 p-5" />
+            <LoadingPlaceholder key={index} label={index === 0 ? 'Loading products…' : ''} className="card min-h-44 p-5" />
           ))}
-          {shown.map((p) => (
+          {!browsingLoading && !shown.length && (
+            <div className="col-span-full rounded-2xl border border-dashed bg-white px-6 py-12 text-center">
+              <Search size={22} className="mx-auto text-[var(--muted)]" />
+              <b className="mt-3 block">No products match</b>
+              <small className="mt-1 block text-[var(--muted)]">Try another name, SKU or category.</small>
+            </div>
+          )}
+          {shown.map((p) => {
+            const picked = mode === "MIX" ? mix.some((i) => i._id === p._id) : inCart.has(String(p._id));
+            return (
             <article
-              className={`sales-product-card card flex cursor-pointer flex-col p-5 transition hover:-translate-y-0.5 hover:shadow-md ${p.expired ? "sales-product-expired" : ""}`}
+              className={`sales-product-card card ${picked ? "is-picked" : ""} ${p.expired ? "sales-product-expired" : ""}`}
               key={p._id}
+              role="button"
+              tabIndex={0}
+              aria-label={`${mode === "MIX" ? "Add ingredient" : "Add"} ${p.name}`}
               onClick={() => void chooseSalesProduct(p)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" || event.key === " ") {
+                  event.preventDefault();
+                  void chooseSalesProduct(p);
+                }
+              }}
             >
-              <div className="flex justify-between">
+              <div className="sales-product-top">
                 <Badge t="green">{p.categoryId?.name}</Badge>
-                <span className="grid size-9 place-items-center rounded-xl bg-[var(--green-soft)] text-[var(--green)]">
-                  <Plus size={17} />
+                <span className="sales-product-add" aria-hidden="true">
+                  {picked ? <Check size={16} /> : <Plus size={16} />}
                 </span>
               </div>
-              <h2 className="mt-4 text-lg font-extrabold">{p.name}</h2>
+              <h2>{p.name}</h2>
               {!p._salesIndex && <ExpiredStockWarning product={p} />}
-              <small className="text-[var(--muted)]">SKU {p.sku}</small>
-              <div className="sales-product-badges mt-3 flex flex-wrap gap-1">
+              <small className="sales-product-sku">SKU {p.sku}</small>
+              <div className="sales-product-badges">
                 {opened(p) > 0 && (
                   <Badge t="orange">
                     {num(opened(p))} {looseUnit(p)} open
@@ -1520,33 +1598,33 @@ export default function SalesWorkspaceModern({ editSaleId = null }) {
                 {p.lowStock && <Badge t="red">Low stock</Badge>}
                 {p.allowLooseSale && <Badge t="blue">Loose sale</Badge>}
                 {countBased(p) && <Badge t="orange">Count based</Badge>}
-                {p.allowMixture && <Badge t="green">Mix enabled</Badge>}
               </div>
-              <div className="pt-2">
-                <b className="text-sm text-[var(--green)]">{p.stockLabel || <span className="inline-flex items-center gap-2" role="status"><LoadingShimmer size={14} /><span className="sr-only">Loading stock…</span></span>}</b>
+              <div className="sales-product-foot">
+                <b className="sales-product-stock">{p.stockLabel || <span className="inline-flex items-center gap-2" role="status"><LoadingShimmer size={14} /><span className="sr-only">Loading stock…</span></span>}</b>
                 {mode === "PRODUCT" && p.allowPackageSale && (
-                  <p className="mt-2 text-xl font-extrabold">
+                  <p className="sales-product-price">
                     {money(p.packageSellingPrice)}{" "}
                     <small>/ {p.packageType}</small>
                   </p>
                 )}
-                {!p._salesIndex && <p className="mt-1 text-xs text-[var(--muted)]">
-                  {mode === "MIX" ? "Mix ingredient" : "Loose sale available"} ·{" "}
+                {!p._salesIndex && (mode === "MIX" || p.allowLooseSale) && <p className="sales-product-loose">
+                  {mode === "MIX" ? "Ingredient" : "Loose"}{" "}
                   {money(p.loosePricePerUnit)} / {looseUnit(p)}
                 </p>}
               </div>
             </article>
-          ))}
+            );
+          })}
         </main>
         {mode === "PRODUCT" ? (
-          <aside className="sales-cart-shell card overflow-hidden xl:sticky xl:top-24">
+          <aside key="cart-panel" className={`sales-cart-shell card overflow-hidden xl:sticky xl:top-24 ${hideOnBrowse}`}>
             <div className="sales-cart-header border-b">
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <small className="block uppercase tracking-wide text-[var(--green)]">
-                    Current Sale
+                  <small className="block text-[13px] font-semibold text-[var(--green)]">
+                    {editingSale ? `Editing ${editingSale.invoiceNumber}` : "Current sale"}
                   </small>
-                  <h2 className="mt-1 flex items-center gap-2 text-lg font-extrabold">
+                  <h2 className="mt-0.5 flex items-center gap-2 text-lg font-extrabold">
                     <ShoppingCart size={18} />
                     {cart.length} {cart.length === 1 ? "item" : "items"}
                   </h2>
@@ -1575,11 +1653,11 @@ export default function SalesWorkspaceModern({ editSaleId = null }) {
               {cart.length ? (
                 [...cart].reverse().map((i) => {
                   const saleLabel =
-                      isExternalPurchase(i) ? "External Purchase" : i.kind === "MIX"
-                        ? "Composite Sale"
+                      isExternalPurchase(i) ? "External purchase" : i.kind === "MIX"
+                        ? "Custom mix"
                         : i.saleMode === "LOOSE"
-                          ? "Loose Sale"
-                          : i.saleMode === "WHOLESALE" ? "Wholesale" : "Package Sale",
+                          ? "Loose"
+                          : i.saleMode === "WHOLESALE" ? "Wholesale" : "Package",
                     quantityLabel =
                       i.kind === "MIX"
                         ? `1 ${i.packageType}`
@@ -1594,8 +1672,8 @@ export default function SalesWorkspaceModern({ editSaleId = null }) {
                           : `${money(i.saleMode === "WHOLESALE" ? i.wholesalePriceApplied : i.packageSellingPrice)} × ${i.quantity}`;
                   return (
                     <article className="sales-cart-item" key={i._id}>
-                      <div className="sales-cart-thumb" aria-hidden="true">
-                        {i.name?.trim()?.charAt(0)?.toUpperCase() || (
+                      <div className={`sales-cart-thumb ${i.kind === "MIX" ? "is-mix" : ""}`} aria-hidden="true">
+                        {i.kind === "MIX" ? <FlaskConical size={18} /> : i.name?.trim()?.charAt(0)?.toUpperCase() || (
                           <Package size={18} />
                         )}
                       </div>
@@ -1614,8 +1692,27 @@ export default function SalesWorkspaceModern({ editSaleId = null }) {
                             <Trash2 size={16} />
                           </button>
                         </div>
-                        {editingSale && i.kind === "MIX" && <button type="button" className="btn mt-2" onClick={() => editMix(i)}>Edit mixture</button>}
-                        {isExternalPurchase(i) ? <button className="btn mt-2 !min-h-7 !px-2 text-xs" type="button" onClick={() => setExternalPurchase(i)}>Edit details</button> : <ExpiredStockWarning product={i} />}
+                        <div className="sales-cart-meta">
+                          <Badge
+                            t={
+                              i.kind === "MIX"
+                                ? "orange"
+                                : i.saleMode === "LOOSE"
+                                  ? "blue"
+                                  : "green"
+                            }
+                          >
+                            {saleLabel}
+                          </Badge>
+                          <span>{quantityLabel}</span>
+                        </div>
+                        {i.kind === "MIX" && i.ingredients?.length > 0 && (
+                          <p className="mt-1 line-clamp-2 text-xs text-[var(--muted)]">
+                            {i.ingredients.map((x) => `${x.name} ${num(x.baseQuantity)} ${x.baseUnit || ""}`.trim()).join(", ")}
+                          </p>
+                        )}
+                        {editingSale && i.kind === "MIX" && <button type="button" className="btn mt-2 !min-h-8 !px-2.5 text-xs" onClick={() => editMix(i)}>Edit mixture</button>}
+                        {isExternalPurchase(i) ? <button className="btn mt-2 !min-h-8 !px-2.5 text-xs" type="button" onClick={() => setExternalPurchase(i)}>Edit details</button> : <ExpiredStockWarning product={i} />}
                         {wholesaleDiscountEnabled && i.kind === "PRODUCT" && i.saleMode !== "WHOLESALE" && (
                           <label className="my-2 flex items-center justify-between gap-2 text-xs">
                             <span>Wholesale discount %</span>
@@ -1633,21 +1730,7 @@ export default function SalesWorkspaceModern({ editSaleId = null }) {
                               onChange={event => updateFreeQuantity(i, event.target.value)} />
                           </label>
                         )}
-                        <div className="sales-cart-meta">
-                          <Badge
-                            t={
-                              i.kind === "MIX"
-                                ? "orange"
-                                : i.saleMode === "LOOSE"
-                                  ? "blue"
-                                  : "green"
-                            }
-                          >
-                            {saleLabel}
-                          </Badge>
-                          <span>{quantityLabel}</span>
-                        </div>
-                        <div className="mt-3 flex items-end justify-between gap-2">
+                        <div className="mt-2.5 flex items-end justify-between gap-2">
                           {isExternalPurchase(i) ? <input type="number" className="field !min-h-8 !w-24" aria-label={`Quantity for ${i.name}`} min="0.001" max="99999999" step="0.001" value={i.quantity} onChange={event => updateCartItem(i, false, event.target.value)} /> : i.kind !== "MIX" && ["PACKAGE", "WHOLESALE"].includes(i.saleMode) ? (
                             <Step
                               value={i.quantity}
@@ -1668,7 +1751,7 @@ export default function SalesWorkspaceModern({ editSaleId = null }) {
                               }
                             />
                           ) : (
-                            <span className="text-xs font-bold text-[var(--muted)]">
+                            <span className="text-xs font-semibold text-[var(--muted)]">
                               Ready
                             </span>
                           )}
@@ -1676,7 +1759,7 @@ export default function SalesWorkspaceModern({ editSaleId = null }) {
                             <b className="block tabular-nums">
                               {money(wholesaleDiscountEnabled ? cartPricing.gst.lines[cart.indexOf(i)]?.total ?? total(i) : total(i))}
                             </b>
-                            <small className="block truncate text-[10px] text-[var(--muted)]">
+                            <small className="block truncate text-[11px] text-[var(--muted)]">
                               {calculation}
                             </small>
                           </span>
@@ -1696,44 +1779,43 @@ export default function SalesWorkspaceModern({ editSaleId = null }) {
               )}
             </div>
             <div className="sales-cart-summary border-t">
-              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                <label className="flex items-center gap-2 text-sm font-bold"><input type="checkbox" className="size-4 accent-[var(--green)]" checked={Boolean(cartCustomer.consultationFeeEnabled)} onChange={(event) => setCartCustomer((current) => ({ ...current, consultationFeeEnabled: event.target.checked, consultationFee: "" }))} />Consultation Fee</label>
-                {cartCustomer.consultationFeeEnabled && <input data-consultation-fee type="number" className="field !min-h-9 !w-28" aria-label="Consultation fee amount" placeholder="Enter amount" min="0.01" max="99999999" step="0.01" required value={cartCustomer.consultationFee || ""} onChange={(event) => setCartCustomer((current) => ({ ...current, consultationFee: event.target.value }))} />}
+              <div className="sales-cart-options" aria-label="Sale options">
+                <label className="sales-option-chip"><input type="checkbox" checked={Boolean(cartCustomer.consultationFeeEnabled)} onChange={(event) => setCartCustomer((current) => ({ ...current, consultationFeeEnabled: event.target.checked, consultationFee: "" }))} /><span>Consultation</span></label>
+                <label className="sales-option-chip"><input type="checkbox" checked={Boolean(cartCustomer.treatmentFeeEnabled)} onChange={(event) => setCartCustomer((current) => ({ ...current, treatmentFeeEnabled: event.target.checked, treatmentFee: "" }))} /><span>Treatment</span></label>
+                <label className="sales-option-chip">
+                  <input type="checkbox"
+                    checked={wholesaleDiscountEnabled}
+                    onChange={(e) => { setWholesaleDiscountEnabled(e.target.checked); if (!e.target.checked) { setCart(current => current.map(item => item.saleMode === "WHOLESALE" ? item : { ...item, freeQuantity: 0, saleWholesaleDiscountPercent: "" })); } }} />
+                  <span>Wholesale</span>
+                </label>
               </div>
-              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                <label className="flex items-center gap-2 text-sm font-bold"><input type="checkbox" className="size-4 accent-[var(--green)]" checked={Boolean(cartCustomer.treatmentFeeEnabled)} onChange={(event) => setCartCustomer((current) => ({ ...current, treatmentFeeEnabled: event.target.checked, treatmentFee: "" }))} />Treatment Fee</label>
-                {cartCustomer.treatmentFeeEnabled && <input data-treatment-fee type="number" className="field !min-h-9 !w-28" aria-label="Treatment fee amount" placeholder="Enter amount" min="0.01" max="99999999" step="0.01" required value={cartCustomer.treatmentFee || ""} onChange={(event) => setCartCustomer((current) => ({ ...current, treatmentFee: event.target.value }))} />}
-              </div>
-              {cartPricing.consultationFee > 0 && <div className="mb-2 flex justify-between text-sm"><span>Consultation fee</span><b>{money(cartPricing.consultationFee)}</b></div>}
-              {cartPricing.treatmentFee > 0 && <div className="mb-2 flex justify-between text-sm"><span>Treatment fee</span><b>{money(cartPricing.treatmentFee)}</b></div>}
-              <label className="mb-3 flex items-center gap-2 text-sm font-bold">
-                <input type="checkbox" className="size-4 accent-[var(--green)]"
-                  checked={wholesaleDiscountEnabled}
-                  onChange={(e) => { setWholesaleDiscountEnabled(e.target.checked); if (!e.target.checked) { setCart(current => current.map(item => item.saleMode === "WHOLESALE" ? item : { ...item, freeQuantity: 0, saleWholesaleDiscountPercent: "" })); } }} />
-                Wholesale
-              </label>
-
-              {cartPricing.totalDiscount > 0 && <div className="flex justify-between text-sm"><span>Discount</span><b>-{money(cartPricing.totalDiscount)}</b></div>}
-              <div className="flex justify-between">
+              {cartCustomer.consultationFeeEnabled && <label className="sales-fee-input"><span>Consultation fee</span><input data-consultation-fee type="number" inputMode="decimal" className="field !min-h-9 !w-32" aria-label="Consultation fee amount" placeholder="Amount" min="0.01" max="99999999" step="0.01" required value={cartCustomer.consultationFee || ""} onChange={(event) => setCartCustomer((current) => ({ ...current, consultationFee: event.target.value }))} /></label>}
+              {cartCustomer.treatmentFeeEnabled && <label className="sales-fee-input"><span>Treatment fee</span><input data-treatment-fee type="number" inputMode="decimal" className="field !min-h-9 !w-32" aria-label="Treatment fee amount" placeholder="Amount" min="0.01" max="99999999" step="0.01" required value={cartCustomer.treatmentFee || ""} onChange={(event) => setCartCustomer((current) => ({ ...current, treatmentFee: event.target.value }))} /></label>}
+              {cartPricing.consultationFee > 0 && <div className="mb-1.5 flex justify-between text-sm"><span>Consultation fee</span><b className="tabular-nums">{money(cartPricing.consultationFee)}</b></div>}
+              {cartPricing.treatmentFee > 0 && <div className="mb-1.5 flex justify-between text-sm"><span>Treatment fee</span><b className="tabular-nums">{money(cartPricing.treatmentFee)}</b></div>}
+              {cartPricing.totalDiscount > 0 && <div className="mb-1.5 flex justify-between text-sm"><span>Discount</span><b className="tabular-nums">-{money(cartPricing.totalDiscount)}</b></div>}
+              <div className="flex justify-between text-sm">
                 <span>Subtotal</span>
                 <b className="tabular-nums">{money(subtotal)}</b>
               </div>
               {settings?.roundOff?.enabled && (
-                <div className="mt-2 flex justify-between">
+                <div className="mt-1.5 flex justify-between text-sm">
                   <span>Round off</span>
                   <b className="tabular-nums">{money(cartPricing.roundOff)}</b>
                 </div>
               )}
-              <div className="mt-3 flex items-baseline justify-between border-t-2 border-[var(--ink)] pt-3">
-                <b className="text-lg">Grand total</b>
-                <b className="text-2xl tabular-nums">{money(grand)}</b>
+            </div>
+            <div className="sales-paybar">
+              <div className="sales-cart-grand">
+                <b>Grand total</b>
+                <b className="tabular-nums">{money(grand)}</b>
               </div>
               <button
                 data-cart-payment
                 aria-keyshortcuts="Enter"
                 title="Press Enter outside input fields to proceed to payment"
                 disabled={!cart.length}
-                className="btn btn-primary mt-4 w-full"
+                className="btn btn-primary mt-3 w-full"
                 onClick={() =>
                   document.querySelector('[href="/sales/new"]')?.click()
                 }
@@ -1745,108 +1827,172 @@ export default function SalesWorkspaceModern({ editSaleId = null }) {
             </div>
           </aside>
         ) : (
-          <aside className="card overflow-hidden xl:sticky xl:top-24">
-            <div className="border-b p-5">
-              <small className="uppercase text-[var(--green)]">
-                Custom mix builder
-              </small>
-              <h2 className="mt-1 text-xl font-extrabold">
-                Build Ayurvedic mixture
-              </h2>
+          <aside key="mix-panel" className={`sales-mix-shell card overflow-hidden xl:sticky xl:top-24 ${hideOnBrowse}`}>
+            <div className="border-b px-4 py-3.5 sm:px-5">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <small className="block text-[13px] font-semibold text-[var(--green)]">
+                    {editingMixIndex !== undefined ? "Editing mixture" : "Custom mix"}
+                  </small>
+                  <h2 className="mt-0.5 text-lg font-extrabold">
+                    Build Ayurvedic mixture
+                  </h2>
+                  <p className="mt-0.5 text-xs text-[var(--muted)]">
+                    {mix.length} {mix.length === 1 ? "ingredient" : "ingredients"}, {num(mixQuantityTotal)} {mixUnit} in total
+                  </p>
+                </div>
+                {mix.length > 0 && (
+                  <button
+                    type="button"
+                    className="sales-cart-clear"
+                    onClick={async () =>
+                      (await confirmAction({
+                        title: "Clear this mixture?",
+                        description: `This will remove all ${mix.length} ingredients from the mix builder.`,
+                        confirmText: "Clear mix",
+                        cancelText: "Cancel",
+                        variant: "warning",
+                      })) && (setMix([]), setMixName(""))
+                    }
+                  >
+                    Clear
+                  </button>
+                )}
+              </div>
             </div>
-            <div className="flex max-h-[60vh] flex-col gap-4 overflow-auto p-5 [&>*]:shrink-0">
+            <div className="flex flex-col gap-4 px-4 py-4 sm:px-5 [&>*]:shrink-0">
               <label className="block">
-                <span className="label">Mix label (optional)</span>
+                <span className="label">Mix name (optional)</span>
                 <input
                   className="field"
                   value={mixName}
                   onChange={(e) => setMixName(e.target.value)}
-                  placeholder="Cough Mixture"
+                  placeholder="e.g. Cough mixture"
                 />
               </label>
-              {[...mix].reverse().map((i) => (
-                <div className="rounded-xl border p-3" key={i._id}>
-                  <div className="flex justify-between">
-                    <span>
-                      <b>{i.name}</b>
-                      <small className="block text-[var(--muted)]">
-                        {money(i.loosePricePerUnit)} / {i.baseUnit}
-                      </small>
-                    </span>
+              <div>
+                <span className="label">Ingredients</span>
+                <ul className="sales-mix-list">
+                  {[...mix].reverse().map((i) => {
+                    const quantity = Number(i.mixQuantity || 0),
+                      over = quantity > stock(i);
+                    return (
+                      <li className={`sales-mix-item ${over ? "is-over" : ""}`} key={i._id}>
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <b className="block truncate">{i.name}</b>
+                            <small className="block text-xs text-[var(--muted)]">
+                              {money(i.loosePricePerUnit)} / {i.baseUnit}, {num(stock(i))} {i.baseUnit} available
+                            </small>
+                          </div>
+                          <button
+                            type="button"
+                            className="sales-cart-delete"
+                            aria-label={`Remove ${i.name} from mix`}
+                            title={`Remove ${i.name}`}
+                            onClick={() =>
+                              setMix((c) => c.filter((x) => x._id !== i._id))
+                            }
+                          >
+                            <X size={16} />
+                          </button>
+                        </div>
+                        <div className="mt-2 flex items-center gap-3">
+                          <div className="sales-mix-qty">
+                            <input
+                              type="number"
+                              inputMode="decimal"
+                              min="0"
+                              step="any"
+                              aria-label={`Quantity of ${i.name} in ${i.baseUnit}`}
+                              value={i.mixQuantity}
+                              onChange={(e) =>
+                                setMix((c) =>
+                                  c.map((x) =>
+                                    x._id === i._id
+                                      ? { ...x, mixQuantity: e.target.value }
+                                      : x,
+                                  ),
+                                )
+                              }
+                              placeholder="Qty"
+                            />
+                            <span>{i.baseUnit}</span>
+                          </div>
+                          <b className="ml-auto tabular-nums">{money(quantity * i.loosePricePerUnit)}</b>
+                        </div>
+                        {over && <small className="mt-1.5 block text-xs font-semibold text-[var(--red)]">More than the available stock</small>}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+              <fieldset>
+                <legend className="label">Package</legend>
+                <div className="grid grid-cols-3 gap-2">
+                  {packOptions.map((option) => (
                     <button
-                      onClick={() =>
-                        setMix((c) => c.filter((x) => x._id !== i._id))
-                      }
+                      key={option}
+                      type="button"
+                      className="sales-pack-chip"
+                      aria-pressed={pack === option}
+                      onClick={() => setPack(option)}
                     >
-                      <X size={16} />
+                      {option}
                     </button>
-                  </div>
-                  <div className="mt-3 flex gap-2">
-                    <input
-                      className="field !min-h-9"
-                      type="number"
-                      value={i.mixQuantity}
-                      onChange={(e) =>
-                        setMix((c) =>
-                          c.map((x) =>
-                            x._id === i._id
-                              ? { ...x, mixQuantity: e.target.value }
-                              : x,
-                          ),
-                        )
-                      }
-                      placeholder="Quantity"
-                    />
-                    <b className="py-2">{i.baseUnit}</b>
-                  </div>
+                  ))}
                 </div>
-              ))}
-              <div className="grid grid-cols-2 gap-3 rounded-xl bg-[#f4f7f3] p-4">
-                <label>
-                  <span className="label">Package type</span>
-                  <select
-                    className="field"
-                    value={pack}
-                    onChange={(e) => setPack(e.target.value)}
-                  >
-                    <option>Bottle</option>
-                    <option>Packet</option>
-                    <option>Jar</option>
-                  </select>
-                </label>
-                <label>
-                  <span className="label">Charge</span>
-                  <input
-                    className="field"
-                    type="number"
-                    value={packPrice}
-                    onChange={(e) => setPackPrice(e.target.value)}
-                  />
-                </label>
+              </fieldset>
+              <label className="block">
+                <span className="label">Packaging charge</span>
+                <input
+                  className="field"
+                  type="number"
+                  inputMode="decimal"
+                  min="0"
+                  step="0.01"
+                  placeholder="0.00"
+                  value={packPrice}
+                  onChange={(e) => setPackPrice(e.target.value)}
+                />
+              </label>
+            </div>
+            <div className="sales-mix-summary border-t px-4 py-3.5 sm:px-5">
+              <div className="flex justify-between text-sm">
+                <span>Ingredients</span>
+                <b className="tabular-nums">{money(ingredientsTotal)}</b>
+              </div>
+              <div className="mt-1.5 flex justify-between text-sm">
+                <span>Packaging</span>
+                <b className="tabular-nums">{money(packPrice)}</b>
               </div>
             </div>
-            <div className="border-t p-5">
-              <div className="flex justify-between">
-                <span>Ingredients</span>
-                <b>{money(ingredientsTotal)}</b>
-              </div>
-              <div className="mt-2 flex justify-between">
-                <span>Packaging</span>
-                <b>{money(packPrice)}</b>
-              </div>
-              <div className="mt-3 flex justify-between border-t border-dashed pt-3 text-xl">
+            <div className="sales-paybar">
+              <div className="sales-cart-grand">
                 <b>Mix total</b>
-                <b>{money(mixTotal)}</b>
+                <b className="tabular-nums">{money(mixTotal)}</b>
               </div>
-              <button className="btn btn-primary mt-4 w-full" onClick={saveMix}>
+              <button className="btn btn-primary mt-3 w-full" onClick={saveMix}>
                 <FlaskConical size={17} />
-                Add mix to cart
+                Add mix to cart <span aria-hidden="true">•</span> {money(mixTotal)}
               </button>
             </div>
           </aside>
         )}
+        {pane === "cart" && (mode === "MIX" ? !mix.length : !cart.length) && (
+          <div className="sales-pane-empty xl:hidden">
+            <span className="grid size-12 place-items-center rounded-full bg-[var(--green-soft)] text-[var(--green)]">
+              {mode === "MIX" ? <FlaskConical size={22} /> : <ShoppingCart size={22} />}
+            </span>
+            <b>{mode === "MIX" ? "No ingredients yet" : "Your cart is empty"}</b>
+            <small>{mode === "MIX" ? "Add mix-enabled products from the Ingredients tab." : "Add products from the Products tab to start a sale."}</small>
+            <button type="button" className="btn btn-primary mt-2" onClick={() => setPane("browse")}>
+              {mode === "MIX" ? "Browse ingredients" : "Browse products"}
+            </button>
+          </div>
+        )}
       </div>
-      <nav aria-label="Product pagination" className="mt-4 flex flex-wrap items-center justify-between gap-3">
+      <nav aria-label="Product pagination" className={`mt-4 flex flex-wrap items-center justify-between gap-3 ${hideOnCart}`}>
             <span className="text-sm text-[var(--muted)]" role="status">{`${visiblePagination.total} products · Page ${visiblePagination.page} of ${visiblePagination.pages}`}</span>
             <div className="flex gap-2">
               {productError && <button type="button" className="btn" onClick={() => setProductReload(value => value + 1)}>Retry</button>}
