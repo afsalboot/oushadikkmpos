@@ -349,3 +349,25 @@ test('late access-denied responses and old subscribers cannot clear or reactivat
   await assert.rejects(loadSalesDetail(id,options),{name:'AbortError'});
   assert.equal(lookupSalesProduct(other,next)._id,other);
 });
+
+test('a stale selling detail is returned at once and refreshed in the background', async t => {
+  let now = Date.now(), release;
+  const gate = new Promise(resolve => { release = resolve; });
+  const detailUrl = `/api/products/${id}?sales=true`;
+  const urls = await setup(t, async url => {
+    if (String(url) !== detailUrl) return undefined;
+    await gate;
+    return Response.json({ data: { ...product, stock: { sealedPackages: 1 } } });
+  });
+  t.mock.method(Date, 'now', () => now);
+  await prefetchSales(options); now += 31000;
+  assert.equal(peekSalesDetail(id, scope), undefined);
+  const before = urls.length;
+  assert.deepEqual(await loadSalesDetail(id, { ...options, stale: true }), product);
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.deepEqual(urls.slice(before), [detailUrl]);
+  release(); await flushSalesMutations();
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(peekSalesDetail(id, scope).stock.sealedPackages, 1);
+  await assert.doesNotReject(loadSalesDetail(other, { ...options, stale: true }));
+});

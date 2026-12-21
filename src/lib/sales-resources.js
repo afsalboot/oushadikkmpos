@@ -177,10 +177,16 @@ export async function loadSalesResource(url, { scope: requested, force = false, 
   pending.set(url, promise);
   try { return await promise; } finally { if (pending.get(url) === promise) pending.delete(url); }
 }
-export async function loadSalesDetail(id, options = {}) {
+export async function loadSalesDetail(id, { stale = false, ...options } = {}) {
   await readiness(options.scope);
+  const url = `/api/products/${encodeURIComponent(id)}?sales=true`;
   const cached = peekSalesDetail(id, options.scope);
-  return cached || loadSalesResource(`/api/products/${encodeURIComponent(id)}?sales=true`, options);
+  if (cached) return cached;
+  // Stale-while-revalidate: selling from a recent detail keeps the till instant;
+  // checkout re-validates stock on the server, and the refresh updates the cards.
+  const display = stale ? peekSalesDisplayDetail(id, options.scope) : undefined;
+  if (display) { void loadSalesResource(url, { ...options, force: true }).catch(() => {}); return display; }
+  return loadSalesResource(url, options);
 }
 export function lookupSalesBarcode(barcode, requested) {
   const start = performance.now();
@@ -194,7 +200,7 @@ export async function loadSalesBarcode(barcode, options = {}) {
   const indexed = lookupSalesBarcode(barcode, options.scope);
   if (indexed) {
     try {
-      const product = await loadSalesDetail(indexed._id, options);
+      const product = await loadSalesDetail(indexed._id, { ...options, stale: true });
       if (product.barcode === barcode) return product;
     } catch (error) { if (error.status !== 404) throw error; }
   }

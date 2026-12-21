@@ -36,7 +36,7 @@ import CartCustomerFields from "@/components/CartCustomerFields";
 import { setCartItemWholesale } from "@/lib/wholesale";
 import { saleFreeQuantity } from "@/lib/sale-free-quantity";
 import { calculateSalePricing } from "@/services/pricing.service";
-import { SALES_FIRST_PAGE, SALES_INDEX_URL, SALES_STOCK_IDS, peekSalesResource, peekSalesDetail, peekSalesDisplayDetail, loadSalesResource, loadSalesDetail, subscribeSalesCache, salesPerf } from '@/lib/sales-resources';
+import { SALES_FIRST_PAGE, SALES_INDEX_URL, SALES_STOCK_IDS, peekSalesResource, peekSalesDisplayDetail, loadSalesResource, loadSalesDetail, subscribeSalesCache, salesPerf } from '@/lib/sales-resources';
 import { useSalesCacheScope } from '@/components/SalesCacheContext';
 import { searchSalesIndex } from '@/lib/sales-search';
 const currencyFormatter = new Intl.NumberFormat("en-IN", {
@@ -665,6 +665,18 @@ export default function SalesWorkspaceModern({ editSaleId = null }) {
   const visiblePagination = localResults?.pagination || productPagination;
   const stockPageIds = stockFilter && localResults ? localResults.rows.map(row => row._id).join(',') : '';
   const browsingLoading = !localSearch && productLoading;
+  // Index rows are compact. Load the selling details for the visible page in one
+  // request, so tapping a card adds it at once instead of waiting on the server.
+  const missingDetailIds = !editSaleId && localResults && !stockFilter
+    ? localResults.rows.map(row => String(row._id)).filter(id => !peekSalesDisplayDetail(id, cacheScope)).join(',')
+    : '';
+  useEffect(() => {
+    if (!missingDetailIds) return;
+    const timer = setTimeout(() => {
+      loadSalesResource('/api/products?sales=true&ids=' + missingDetailIds, { scope: cacheScope }).catch(() => {});
+    }, 200);
+    return () => clearTimeout(timer);
+  }, [missingDetailIds, cacheScope]);
   useEffect(() => {
     if (editSaleId) return;
     warmMount.current = Boolean(peekSalesResource(SALES_FIRST_PAGE, cacheScope));
@@ -1202,10 +1214,10 @@ export default function SalesWorkspaceModern({ editSaleId = null }) {
   async function chooseSalesProduct(product) {
     if (detailSelection.current) return;
     detailSelection.current = true;
-    const cached = editSaleId ? product : peekSalesDetail(product._id, cacheScope);
+    const cached = editSaleId ? product : peekSalesDisplayDetail(product._id, cacheScope);
     if (!cached) setDetailLoading(true);
     try {
-      const detailed = cached || await loadSalesDetail(product._id, { scope: cacheScope });
+      const detailed = editSaleId ? product : await loadSalesDetail(product._id, { scope: cacheScope, stale: true });
       if (mode === 'PRODUCT') selectProduct(detailed);
       else ingredient(detailed);
     } catch (error) { toast.error(error.message); }
