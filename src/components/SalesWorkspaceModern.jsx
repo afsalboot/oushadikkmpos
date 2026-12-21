@@ -9,6 +9,7 @@ import ExternalPurchaseModal from "@/components/ExternalPurchaseModal";
 import { isExternalPurchase } from "@/lib/external-purchase";
 import {checkoutFetch} from "@/lib/checkout-request";
 import { useEffect, useMemo, useRef, useState } from "react";
+import * as Dialog from "@radix-ui/react-dialog";
 import {
   Barcode,
   Check,
@@ -470,90 +471,129 @@ function QuickSell({ p, close, add }) {
     </div>
   );
 }
-function HeldSalesModal({ sales, onClose, onResume, onRemove }) {
+const heldTime = new Intl.DateTimeFormat("en-IN", { hour: "numeric", minute: "2-digit" });
+function heldAgo(iso, now) {
+  const minutes = Math.max(0, Math.floor((now - new Date(iso).getTime()) / 60000));
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return `${minutes} min ago`;
+  const hours = Math.floor(minutes / 60);
+  return `${hours} hr${hours === 1 ? "" : "s"} ago`;
+}
+function HeldSaleCard({ sale, now, onResume, onRemove }) {
+  const [confirming, setConfirming] = useState(false);
+  const amount = sale.cart.reduce((sum, item) => sum + total(item), 0);
+  const customer = sale.customer || sale.cartCustomer?.selected || null;
+  const customerName = customer?.name || sale.cartCustomer?.name || "";
+  const customerPhone = customer?.phone || sale.cartCustomer?.phone || "";
+  const names = sale.cart.map((item) => item.name).filter(Boolean);
+  const preview = names.slice(0, 3);
   return (
-    <div
-      className="fixed inset-0 z-[95] grid place-items-center bg-black/45 p-4"
-      onMouseDown={(event) => event.target === event.currentTarget && onClose()}
-    >
-      <section
-        className="card max-h-[88vh] w-full max-w-2xl overflow-auto overscroll-contain p-6"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="held-sales-title"
-      >
-        <div className="flex items-start justify-between">
-          <div>
-            <p className="text-[13px] font-semibold text-[var(--green)]">
-              Open orders
-            </p>
-            <h2 id="held-sales-title" className="mt-1 text-2xl font-extrabold">
-              Held sales
-            </h2>
-            <p className="mt-1 text-sm text-[var(--muted)]">
-              Resume an order without losing the current sale.
-            </p>
-          </div>
-          <button onClick={onClose} aria-label="Close held sales">
-            <X />
-          </button>
-        </div>
-        {sales.length ? (
-          <div className="mt-5 divide-y rounded-xl border">
-            {sales.map((sale) => {
-              const amount = sale.cart.reduce(
-                (sum, item) => sum + total(item),
-                0,
-              );
-              return (
-                <article
-                  className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:justify-between"
-                  key={sale.id}
-                >
-                  <div>
-                    <strong>{sale.label}</strong>
-                    <p className="mt-1 text-sm text-[var(--muted)]">
-                      {sale.cart.length}{" "}
-                      {sale.cart.length === 1 ? "item" : "items"} ·{" "}
-                      {new Intl.DateTimeFormat("en-IN", {
-                        hour: "numeric",
-                        minute: "2-digit",
-                      }).format(new Date(sale.heldAt))}
-                    </p>
-                    <b className="mt-2 block text-[var(--green)]">
-                      {money(amount)}
-                    </b>
-                  </div>
-                  <div className="flex gap-2">
-                    <button className="btn" onClick={() => onRemove(sale)}>
-                      <Trash2 size={16} />
-                      Remove
-                    </button>
-                    <button
-                      className="btn btn-primary"
-                      onClick={() => onResume(sale)}
-                    >
-                      <ShoppingCart size={16} />
-                      Resume sale
-                    </button>
-                  </div>
-                </article>
-              );
-            })}
-          </div>
-        ) : (
-          <div className="mt-6 grid min-h-48 place-items-center rounded-xl border border-dashed text-center">
-            <span>
-              <Pause className="mx-auto text-[var(--green)]" />
-              <strong className="mt-3 block">No held sales</strong>
-              <small className="text-[var(--muted)]">
-                Start another sale while a cart has items to hold it here.
-              </small>
+    <li className="rounded-[var(--radius-card)] border border-[var(--line)] bg-white p-4 shadow-[var(--shadow-xs)] transition-colors hover:border-[var(--line-strong)]">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <h3 className="font-extrabold">{sale.label}</h3>
+            <span className="inline-flex items-center gap-1 rounded-full bg-[var(--panel-soft)] px-2 py-0.5 text-xs font-semibold text-[var(--muted)]">
+              <Clock3 size={12} aria-hidden="true" />
+              <time dateTime={sale.heldAt} title={heldTime.format(new Date(sale.heldAt))}>{heldAgo(sale.heldAt, now)}</time>
             </span>
           </div>
-        )}
-      </section>
-    </div>
+          <p className="mt-1 truncate text-sm text-[var(--muted)]">
+            {!customerName && !customerPhone ? "Walk-in customer"
+              : sale.label.startsWith(customerName || customerPhone) ? (customerName && customerPhone ? customerPhone : "Customer")
+              : <><b className="font-semibold text-[var(--ink)]">{customerName || customerPhone}</b>{customerName && customerPhone ? ` · ${customerPhone}` : ""}</>}
+          </p>
+        </div>
+        <div className="shrink-0 text-right">
+          <p className="text-lg font-extrabold tabular-nums text-[var(--green)]">{money(amount)}</p>
+          <p className="text-xs font-semibold text-[var(--muted)]">{sale.cart.length} {sale.cart.length === 1 ? "item" : "items"}</p>
+        </div>
+      </div>
+      {preview.length > 0 && (
+        <ul className="mt-3 flex flex-wrap gap-1.5" aria-label={`Items in ${sale.label}`}>
+          {preview.map((name, index) => (
+            <li key={`${name}-${index}`} className="max-w-full truncate rounded-md bg-[var(--panel-soft)] px-2 py-1 text-xs font-medium text-[var(--ink)]">{name}</li>
+          ))}
+          {names.length > preview.length && (
+            <li className="rounded-md px-1 py-1 text-xs font-semibold text-[var(--muted)]">+{names.length - preview.length} more</li>
+          )}
+        </ul>
+      )}
+      {confirming ? (
+        <div className="mt-4 flex flex-col gap-2 rounded-[var(--radius-control)] border border-[#ecc8c3] bg-[var(--red-soft)] p-3 sm:flex-row sm:items-center sm:justify-between" role="alert">
+          <p className="text-sm font-semibold text-[var(--red)]">Remove {sale.label}? Its cart will be lost.</p>
+          <div className="grid grid-cols-2 gap-2 sm:flex">
+            <button type="button" className="btn !min-h-10" autoFocus onClick={() => setConfirming(false)}>Keep</button>
+            <button type="button" className="btn btn-danger !min-h-10 !bg-white" onClick={() => onRemove(sale)}>
+              <Trash2 size={16} /> Remove
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="mt-4 grid grid-cols-[auto_1fr] gap-2 sm:flex sm:justify-end">
+          <button type="button" className="btn btn-danger !min-h-11" aria-label={`Remove ${sale.label}`} onClick={() => setConfirming(true)}>
+            <Trash2 size={16} /><span className="hidden min-[380px]:inline">Remove</span>
+          </button>
+          <button type="button" className="btn btn-primary !min-h-11 sm:min-w-40" onClick={() => onResume(sale)}>
+            <ShoppingCart size={16} /> Resume sale
+          </button>
+        </div>
+      )}
+    </li>
+  );
+}
+function HeldSalesModal({ sales, currentCartCount = 0, onClose, onResume, onRemove }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 30000);
+    return () => clearInterval(timer);
+  }, []);
+  const combined = sales.reduce((sum, sale) => sum + sale.cart.reduce((lineSum, item) => lineSum + total(item), 0), 0);
+  return (
+    <Dialog.Root open onOpenChange={(open) => { if (!open) onClose(); }}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="fixed inset-0 z-[95] bg-black/45 backdrop-blur-[2px]" />
+        <Dialog.Content className="fixed inset-x-0 bottom-0 z-[96] flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-[var(--radius-dialog)] bg-white shadow-[var(--shadow-lg)] outline-none [animation:sheet-rise_240ms_cubic-bezier(.2,.85,.25,1)_both] sm:inset-x-auto sm:bottom-auto sm:left-1/2 sm:top-1/2 sm:max-h-[88dvh] sm:w-[calc(100%_-_2rem)] sm:max-w-2xl sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-[var(--radius-dialog)] sm:[animation:none]">
+          <div className="mx-auto mt-2 h-1.5 w-10 shrink-0 rounded-full bg-[var(--line-strong)] sm:hidden" aria-hidden="true" />
+          <header className="flex shrink-0 items-start gap-3 border-b border-[var(--line)] px-4 pb-3 pt-3 sm:px-6 sm:pt-5">
+            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[var(--green-soft)] text-[var(--green)]" aria-hidden="true"><Pause size={20} /></span>
+            <div className="min-w-0 flex-1">
+              <Dialog.Title className="text-lg font-extrabold leading-tight sm:text-xl">
+                Held sales{sales.length ? <span className="ml-2 align-middle text-sm font-bold text-[var(--muted)]">{sales.length}</span> : null}
+              </Dialog.Title>
+              <Dialog.Description className="mt-0.5 text-sm text-[var(--muted)]">
+                {sales.length ? `${money(combined)} waiting across ${sales.length} ${sales.length === 1 ? "order" : "orders"}.` : "Orders you put on hold appear here."}
+              </Dialog.Description>
+            </div>
+            <Dialog.Close className="btn !min-h-10 !w-10 shrink-0 !p-0" aria-label="Close held sales"><X size={18} /></Dialog.Close>
+          </header>
+          <div className="flex-1 overflow-y-auto overscroll-contain bg-[var(--panel-soft)] px-4 py-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-6 sm:py-5">
+            {sales.length > 0 && currentCartCount > 0 && (
+              <p className="mb-3 flex items-start gap-2 rounded-[var(--radius-control)] border border-[#cfe3d5] bg-[var(--green-soft)] px-3 py-2.5 text-sm text-[var(--green-dark)]">
+                <Sparkles size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
+                <span>Your current cart ({currentCartCount} {currentCartCount === 1 ? "item" : "items"}) will be held when you resume another sale. Nothing is lost.</span>
+              </p>
+            )}
+            {sales.length ? (
+              <ul className="grid gap-3">
+                {sales.map((sale) => (
+                  <HeldSaleCard key={sale.id} sale={sale} now={now} onResume={onResume} onRemove={onRemove} />
+                ))}
+              </ul>
+            ) : (
+              <div className="grid min-h-56 place-items-center rounded-[var(--radius-card)] border border-dashed border-[var(--line-strong)] bg-white px-6 py-8 text-center">
+                <div>
+                  <span className="mx-auto grid size-12 place-items-center rounded-full bg-[var(--green-soft)] text-[var(--green)]"><Pause size={22} /></span>
+                  <strong className="mt-3 block text-base">No held sales</strong>
+                  <p className="mx-auto mt-1 max-w-xs text-sm text-[var(--muted)]">Tap <b>New sale</b> while a cart has items to hold it here and serve the next customer.</p>
+                  <Dialog.Close className="btn mt-4">Back to sale</Dialog.Close>
+                </div>
+              </div>
+            )}
+          </div>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
   );
 }
 export default function SalesWorkspaceModern({ editSaleId = null }) {
@@ -580,6 +620,7 @@ export default function SalesWorkspaceModern({ editSaleId = null }) {
   const [pageSelection, setPageSelection] = useState({ key: '', page: 1 });
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const confirmAction = useConfirm();
+  const heldSaleCount = useRef(0), activeHeldLabel = useRef(null);
   const [mode, setMode] = useState("PRODUCT"),
     [pane, setPane] = useState("browse"),
     [products, setProducts] = useState([]),
@@ -944,26 +985,7 @@ export default function SalesWorkspaceModern({ editSaleId = null }) {
     const start = (event) => {
       event.preventDefault();
       event.stopImmediatePropagation();
-      if (cart.length)
-        setHeldSales((current) => [
-          ...current,
-          {
-            id: crypto.randomUUID(),
-            label: `Sale ${current.length + 1}`,
-            cart,
-            wholesaleDiscountEnabled,
-            heldAt: new Date().toISOString(),
-          },
-        ]);
-      setCart([]);
-      setWholesaleDiscountEnabled(false);
-      setQuick(null);
-      setMode("PRODUCT");
-      toast.success(
-        cart.length
-          ? "Current sale held. New sale started."
-          : "New sale ready.",
-      );
+      startNewSaleRef.current();
     };
     links.forEach((link) =>
       link.addEventListener("click", start, { capture: true }),
@@ -972,7 +994,7 @@ export default function SalesWorkspaceModern({ editSaleId = null }) {
       links.forEach((link) =>
         link.removeEventListener("click", start, { capture: true }),
       );
-  }, [cart, wholesaleDiscountEnabled, editSaleId]);
+  }, [editSaleId]);
   const cats = useMemo(
       () => [
         ...new Set([
@@ -1086,21 +1108,42 @@ export default function SalesWorkspaceModern({ editSaleId = null }) {
     cartPricing.roundOff,
     settings,
   ]);
+  useEffect(() => {
+    // A cart that was emptied (paid, cleared) is no longer the resumed sale.
+    if (!cart.length) activeHeldLabel.current = null;
+  }, [cart.length]);
+  // A held sale is named after its customer (name, else phone). Without one it
+  // keeps the name it had when resumed, else takes the next "Sale N".
+  function heldLabel() {
+    const name = String(cartCustomer?.name || saleCustomer?.name || "").trim();
+    const phone = String(cartCustomer?.phone || saleCustomer?.phone || "").trim();
+    const reused = activeHeldLabel.current;
+    activeHeldLabel.current = null;
+    if (name || phone) return name || phone;
+    if (reused) return reused;
+    heldSaleCount.current += 1;
+    return `Sale ${heldSaleCount.current}`;
+  }
+  function holdCurrentCart(list, label) {
+    const taken = new Set(list.map((sale) => sale.label.toLowerCase()));
+    let unique = label;
+    for (let n = 2; taken.has(unique.toLowerCase()); n += 1) unique = `${label} (${n})`;
+    return [...list, {
+      id: crypto.randomUUID(),
+      label: unique,
+      cart,
+      wholesaleDiscountEnabled,
+      customer: saleCustomer,
+      cartCustomer,
+      heldAt: new Date().toISOString(),
+    }];
+  }
   function startNewSale() {
     if (editingSale) return;
-    if (cart.length)
-      setHeldSales((current) => [
-        ...current,
-        {
-          id: crypto.randomUUID(),
-          label: `Sale ${current.length + 1}`,
-          cart,
-          wholesaleDiscountEnabled,
-          customer: saleCustomer,
-          cartCustomer,
-          heldAt: new Date().toISOString(),
-        },
-      ]);
+    if (cart.length) {
+      const label = heldLabel();
+      setHeldSales((current) => holdCurrentCart(current, label));
+    }
     setCart([]);
     setWholesaleDiscountEnabled(false);
     setSaleCustomer(null);
@@ -1112,25 +1155,17 @@ export default function SalesWorkspaceModern({ editSaleId = null }) {
       cart.length ? "Current sale held. New sale started." : "New sale ready.",
     );
   }
+  const startNewSaleRef = useRef(startNewSale);
+  useEffect(() => { startNewSaleRef.current = startNewSale; });
   function resumeHeldSale(sale) {
+    const label = cart.length ? heldLabel() : null;
     setHeldSales((current) => {
       const remaining = current.filter((item) => item.id !== sale.id);
-      return cart.length
-        ? [
-            ...remaining,
-            {
-              id: crypto.randomUUID(),
-              label: `Sale ${remaining.length + 1}`,
-              cart,
-              wholesaleDiscountEnabled,
-              customer: saleCustomer,
-              cartCustomer,
-              heldAt: new Date().toISOString(),
-            },
-          ]
-        : remaining;
+      return label ? holdCurrentCart(remaining, label) : remaining;
     });
     setCart(sale.cart.map((item) => ({ ...item, discount: undefined })));
+    // Only a numbered name is kept for re-holding; customer names follow the customer.
+    activeHeldLabel.current = /^Sale \d+$/.test(sale.label) ? sale.label : null;
     setWholesaleDiscountEnabled(Boolean(sale.wholesaleDiscountEnabled));
     setSaleCustomer(sale.customer || null);
     setCartCustomer(sale.cartCustomer || { name: sale.customer?.name || "", phone: sale.customer?.phone || "", selected: sale.customer || null });
@@ -1405,6 +1440,7 @@ export default function SalesWorkspaceModern({ editSaleId = null }) {
       {heldOpen && (
         <HeldSalesModal
           sales={heldSales}
+          currentCartCount={cart.length}
           onClose={() => setHeldOpen(false)}
           onResume={resumeHeldSale}
           onRemove={removeHeldSale}
