@@ -28,6 +28,13 @@ export const viewport = { themeColor: "#0d2a1d" };
 export const metadata = {
   title: "Oushadhi POS",
   description: "Point of sale and inventory management for Ayurvedic retail",
+  applicationName: "Oushadhi POS",
+  appleWebApp: {
+    capable: true,
+    title: "Oushadhi POS",
+    statusBarStyle: "default",
+  },
+  formatDetection: { telephone: false },
 };
 export default function RootLayout({ children }) {
   return (
